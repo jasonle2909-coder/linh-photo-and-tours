@@ -19,6 +19,13 @@ WHAT WAS TRIED
 5. Searched the machine for Rachel's 29 MB single-file export (filenames *linh*,
    *photo-and-tours*; large .html) -> NOT present on C:\Users\Paul or E:\.
 
+6. curl the OOIF URL with Referer: https://muse.ai/ -> HTTP 302 to
+   https://xcv6x0xt4qvxkio.cf.metaaiusercontent.com/__hatch/read-session?hatch_read=<token>
+   &hatch_return=/index.html  — a Meta "hatch read-session" ACCESS gate. The site is only
+   served after completing that session handshake (browser context/cookies), so plain
+   fetching cannot retrieve it. CDP Target.getTargets confirms the iframe is an out-of-process
+   iframe target; the harness cannot evaluate inside it without a per-target session.
+
 CONCLUSION
 The approved public copy cannot be scraped into index.html + assets from this machine:
 the site is behind a cross-origin, account-gated Meta AI iframe. The rebuild in Part 2
