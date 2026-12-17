@@ -1,0 +1,4 @@
+# Raw source/provenance artifacts (large, re-downloadable via SHA256 in order)
+_source/*.html
+_source/flight_script.txt
+__pycache__/

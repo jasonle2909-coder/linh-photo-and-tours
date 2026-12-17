@@ -1,0 +1,2855 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="Linh Photo and Tours — Discover Canada through personalized journeys and beautiful photography. Private tours, small group experiences, professional photography across BC, Alberta, Ontario and Quebec." />
+    <link rel="icon" href="data:," />
+    <title>Linh Photo and Tours</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap" rel="stylesheet" />
+    <style>
+      /* The default site background is the original black-green
+         (#121613) for every visitor, light and dark mode alike — as in
+         the Space. The newer background colours are saved as options
+         in Admin → Background colours; the script below applies the
+         chosen option over this default palette. */
+      :root {
+        color-scheme: dark;
+        --bg: #121613;
+        --surface: #1b201c;
+        --surface-alt: #242a25;
+        --text: #ece7db;
+        --dim: #a3ab9f;
+        --border: #39413a;
+        --accent: #7fae97;
+        --accent-text: #10160f;
+        --on-accent: #10160f;
+        --gold: #cda959;
+        --gold-soft: #2c2a20;
+        --on-gold: #ffffff;
+        --gold-on-photo: #cda959;
+        --danger: #e08a7a;
+        --on-danger: #ffffff;
+        --radius: 4px;
+        --font-display: "Cormorant Garamond", "Times New Roman", Georgia, serif;
+        --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        /* Admin text & logo sizes (Admin → Text & logo sizes), stored as
+           multipliers where 1 is the built-in 100% size. */
+        --size-text: 1;
+        --size-headings: 1;
+        --size-body: 1;
+        --size-small: 1;
+        --size-logo: 1;
+        --size-site-name: 1;
+        --size-hero-name: 1;
+        --size-page-current: 1;
+        --size-page-header-footer: 1;
+        --size-page-home: 1;
+        --size-page-tours: 1;
+        --size-page-tour: 1;
+        --size-page-book: 1;
+        --size-page-about: 1;
+        --size-page-testimonials: 1;
+        --size-page-faq: 1;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-body);
+        font-size: 16px;
+        line-height: 1.5;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]), textarea { min-height: 2.25rem; }
+      button { font: inherit; cursor: pointer; }
+      a { color: var(--accent); }
+      img { max-width: 100%; display: block; }
+      h1, h2, h3, p, figure, blockquote, dl, dd { margin: 0; }
+      [hidden] { display: none !important; }
+      .font-display { font-family: var(--font-display); }
+      .fw-medium { font-weight: 500; }
+      .fw-semibold { font-weight: 600; }
+      .fw-bold { font-weight: 700; }
+      .dim { color: var(--dim); }
+      .gold-c { color: var(--gold); }
+      .accent-c { color: var(--accent); }
+      .uppercase { text-transform: uppercase; }
+
+      /* Admin-adjustable sizes, exactly as in the Space: the overall
+         text size and the current page size stack with the small /
+         body / headings tiers, with the same readable limits. Header
+         and footer use their own page size; the Admin back-end itself
+         is reset to normal size below. Text sizes are the Space's
+         built-in sizes (12/14/16/18/20/24/30/36/48px). */
+      main, .size-preview {
+        --factor-headings: clamp(.55, calc(var(--size-text) * var(--size-headings) * var(--size-page-current)), 2.2);
+        --factor-body: clamp(.55, calc(var(--size-text) * var(--size-body) * var(--size-page-current)), 2.2);
+        --factor-small: clamp(.55, calc(var(--size-text) * var(--size-small) * var(--size-page-current)), 2.2);
+      }
+      header.site, footer.site {
+        --factor-headings: clamp(.55, calc(var(--size-text) * var(--size-headings) * var(--size-page-header-footer)), 2.2);
+        --factor-body: clamp(.55, calc(var(--size-text) * var(--size-body) * var(--size-page-header-footer)), 2.2);
+        --factor-small: clamp(.55, calc(var(--size-text) * var(--size-small) * var(--size-page-header-footer)), 2.2);
+      }
+      main { font-size: calc(16px * var(--factor-body)); }
+      .tx-xs { font-size: calc(12px * var(--factor-small)); line-height: calc(16px * var(--factor-small)); }
+      .tx-sm { font-size: calc(14px * var(--factor-small)); line-height: calc(20px * var(--factor-small)); }
+      .tx-base { font-size: calc(16px * var(--factor-body)); line-height: calc(24px * var(--factor-body)); }
+      .tx-lg { font-size: calc(18px * var(--factor-body)); line-height: calc(28px * var(--factor-body)); }
+      .tx-xl { font-size: calc(20px * var(--factor-headings)); line-height: calc(28px * var(--factor-headings)); }
+      .tx-2xl { font-size: calc(24px * var(--factor-headings)); line-height: calc(32px * var(--factor-headings)); }
+      .tx-3xl { font-size: calc(30px * var(--factor-headings)); line-height: calc(36px * var(--factor-headings)); }
+      .tx-4xl { font-size: calc(36px * var(--factor-headings)); line-height: calc(40px * var(--factor-headings)); }
+      .tx-5xl { font-size: calc(48px * var(--factor-headings)); line-height: calc(52px * var(--factor-headings)); }
+      @media (min-width: 640px) {
+        .sm-tx-4xl { font-size: calc(36px * var(--factor-headings)); line-height: calc(40px * var(--factor-headings)); }
+        .sm-tx-5xl { font-size: calc(48px * var(--factor-headings)); line-height: calc(52px * var(--factor-headings)); }
+      }
+      .lh-relaxed { line-height: 1.625; }
+
+      .wrap { max-width: 72rem; margin: 0 auto; padding-left: 1rem; padding-right: 1rem; }
+      .wrap-5 { max-width: 64rem; }
+      .wrap-4 { max-width: 56rem; }
+      .wrap-3 { max-width: 48rem; }
+      .wrap-2 { max-width: 42rem; }
+      .wrap-xl { max-width: 36rem; }
+      .page { padding-top: 2.5rem; padding-bottom: 2.5rem; }
+      .page-title { font-family: var(--font-display); font-weight: 600; }
+      .intro { margin-top: .5rem; max-width: 42rem; color: var(--dim); }
+      .stack-4 > * + * { margin-top: 1rem; }
+      .stack-5 > * + * { margin-top: 1.25rem; }
+      .stack-8 > * + * { margin-top: 2rem; }
+
+      /* Buttons, as on the Space: gold / accent / outline, square
+         corners except the small header Book Now button. */
+      .btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border: 1px solid transparent; padding: .75rem 1.5rem; font-weight: 600; text-decoration: none; cursor: pointer; background: none; color: var(--text); }
+      .btn-gold { background: var(--gold); color: var(--on-gold); }
+      .btn-accent { background: var(--accent); color: var(--on-accent); }
+      .btn-outline-white { border-color: rgba(255,255,255,.8); color: #fff; }
+      .btn-outline-gold { border-color: var(--gold); color: var(--gold); padding: .5rem 1.25rem; }
+      .btn-outline { border-color: var(--border); color: var(--text); }
+      .btn-header { background: var(--gold); color: var(--on-gold); border-radius: var(--radius); padding: .25rem .75rem; }
+      .btn-full { width: 100%; }
+      .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+      /* Header */
+      header.site { position: sticky; top: 0; z-index: 40; background: var(--bg); border-bottom: 1px solid var(--border); }
+      .header-in { display: flex; align-items: center; gap: .75rem; padding-top: .5rem; padding-bottom: .5rem; }
+      .brand { display: flex; min-width: 0; align-items: center; gap: .5rem; }
+      .brand-link { min-width: 0; text-align: left; text-decoration: none; color: var(--text); }
+      .logo-img { height: calc(40px * var(--size-logo)); width: auto; max-width: min(62vw, calc(190px * var(--size-logo))); object-fit: contain; flex: none; }
+      footer.site .logo-img { height: calc(56px * var(--size-logo)); }
+      .brand-name { font-family: var(--font-display); font-weight: 600; line-height: 1.05; letter-spacing: .025em; width: max-content; max-width: 100%; font-size: calc(clamp(18px, 4.5vw, 20px) * var(--size-site-name)); }
+      footer.site .brand-name { font-size: calc(24px * var(--size-site-name)); }
+      .brand-name .gold { color: var(--gold); }
+      nav.main { display: none; align-items: center; gap: 1rem; margin-left: 1rem; }
+      nav.main a { color: var(--text); text-decoration: none; display: inline-flex; align-items: center; min-height: 2.25rem; }
+      nav.main a:hover { color: var(--gold); }
+      .header-right { margin-left: auto; display: flex; flex: none; align-items: center; gap: .5rem; }
+      .lang-toggle { display: flex; align-items: center; gap: .25rem; }
+      .lang-toggle button { background: none; border: none; cursor: pointer; color: var(--dim); padding: 0 .5rem; font-weight: 600; letter-spacing: .1em; }
+      .lang-toggle button.active { color: var(--gold); text-decoration: underline; text-underline-offset: 4px; }
+      .book-nav { display: none; }
+      .hamb { background: none; border: none; padding: 0 .5rem; line-height: 1; color: var(--text); flex: none; }
+      .mobile-menu { border-top: 1px solid var(--border); padding: .5rem 1rem; }
+      .mobile-menu a.menu-link { display: flex; align-items: center; width: 100%; padding: .5rem 0; color: var(--text); text-decoration: none; min-height: 2.25rem; }
+      .mobile-menu .btn { margin-top: .5rem; width: 100%; padding: .5rem .75rem; }
+      @media (min-width: 640px) { .book-nav { display: inline-flex; } }
+      @media (min-width: 1024px) {
+        nav.main { display: flex; }
+        .hamb, .mobile-menu { display: none !important; }
+      }
+
+      /* Footer */
+      footer.site { margin-top: 4rem; border-top: 1px solid var(--border); background: var(--surface-alt); }
+      .footer-in { padding-top: 2.5rem; padding-bottom: 2.5rem; }
+      .footer-tagline { margin-top: .5rem; max-width: 36rem; color: var(--dim); }
+      .footer-regions { margin-top: .75rem; color: var(--dim); }
+      /* Every footer link gets the same box — same height, text centred
+         in it — so page links, Facebook links and Admin sit level. */
+      .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; margin-top: 1.25rem; }
+      .footer-links a { display: inline-flex; align-items: center; min-height: 2.25rem; line-height: 1; color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+      #footer-fb { display: contents; }
+
+      /* Hero. The section grows with its text, so making the hero name
+         or title much bigger grows the hero instead of sliding text
+         under the header. */
+      .hero { position: relative; display: flex; align-items: flex-end; min-height: max(68vh, 480px); overflow: hidden; }
+      .hero img.hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .hero-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,.15) 55%, transparent); }
+      .hero-text { position: relative; width: 100%; padding-top: 4rem; padding-bottom: 2.5rem; color: #fff; }
+      .hero-kicker { font-weight: 600; line-height: 1.375; letter-spacing: .3em; text-transform: uppercase; color: var(--gold-on-photo); overflow-wrap: anywhere;
+        font-size: calc(12px * var(--factor-small) * var(--size-site-name) * var(--size-hero-name)); }
+      .hero-title { font-family: var(--font-display); font-weight: 500; margin-top: .5rem; max-width: 48rem; }
+      .hero-sub { margin-top: .75rem; max-width: 36rem; font-weight: 600; color: rgba(255,255,255,.9); }
+      .hero-actions { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: .75rem; }
+
+      /* Homepage slideshow: centered below the hero, runs automatically
+         (3s per photo). The fade and the gold progress bar make the
+         automatic advance visible. */
+      .home-slideshow { padding-top: 3rem; padding-bottom: 3rem; }
+      @media (min-width: 640px) { .home-slideshow { padding-top: 4rem; padding-bottom: 4rem; } }
+      .home-slideshow h2 { font-family: var(--font-display); font-weight: 600; text-align: center; }
+      .home-slideshow .slide-sub { margin: .5rem auto 0; max-width: 42rem; text-align: center; color: var(--dim); }
+      .slideshow-main { position: relative; margin-top: 2rem; border-radius: var(--radius); overflow: hidden; }
+      .slideshow-main img.slide-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+      @media (min-width: 640px) { .slideshow-main img.slide-img { aspect-ratio: 16 / 9; } }
+      .slideshow-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.55), transparent 55%); pointer-events: none; }
+      @keyframes slideshow-fade { from { opacity: .35; } to { opacity: 1; } }
+      .slideshow-fade { animation: slideshow-fade .7s ease-out; }
+      @media (prefers-reduced-motion: reduce) { .slideshow-fade { animation: none; } }
+      @keyframes slideshow-progress { from { width: 0; } to { width: 100%; } }
+      .slideshow-progress { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--gold); z-index: 2; animation: slideshow-progress 3s linear forwards; }
+      .slide-caption { position: absolute; left: 1.25rem; bottom: 1rem; z-index: 2; font-family: var(--font-display); font-weight: 500; color: #fff; }
+      .nav-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 2.75rem; height: 2.75rem; border: none; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center; line-height: 1; }
+      .nav-arrow.prev { left: .75rem; }
+      .nav-arrow.next { right: .75rem; }
+      .count-badge { position: absolute; right: 1rem; top: 1rem; z-index: 2; color: #fff; background: rgba(0,0,0,.45); padding: .25rem .75rem; border-radius: 999px; font-weight: 600; }
+      .thumbs { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+      .thumbs.center { justify-content: center; }
+      .thumbs button { padding: 0; border: none; border-radius: var(--radius); background: none; cursor: pointer; min-height: 0; overflow: hidden; opacity: .75; }
+      .thumbs button.active { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--gold); }
+      .slide-thumbs img { width: 5rem; height: 3.5rem; object-fit: cover; }
+      @media (min-width: 640px) { .slide-thumbs img { width: 6rem; height: 4rem; } }
+      .album-thumbs img { width: 6rem; height: 4rem; object-fit: cover; }
+      @media (min-width: 640px) { .album-thumbs img { width: 8rem; height: 5rem; } }
+
+      /* Tours page: filters, season sections, cards, group schedule */
+      .filters { margin-top: 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem; }
+      .filters label { display: flex; align-items: center; gap: .5rem; color: var(--dim); }
+      .inp { width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: .5rem .75rem; font: inherit; }
+      .filters select { width: auto; }
+      select:focus, input:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+      .season-sec { margin-top: 3rem; }
+      .season-banner { position: relative; overflow: hidden; border-radius: var(--radius); }
+      .season-banner img { width: 100%; height: 11rem; object-fit: cover; }
+      @media (min-width: 640px) { .season-banner img { height: 14rem; } }
+      .season-banner .shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.6), transparent); }
+      .season-banner h2 { position: absolute; left: 1.25rem; bottom: .75rem; font-family: var(--font-display); font-weight: 500; color: #fff; }
+      .season-matrix { margin-top: 1rem; display: grid; gap: 1rem; }
+      @media (min-width: 640px) { .season-matrix { grid-template-columns: repeat(2, 1fr); } }
+      @media (min-width: 1024px) { .season-matrix { grid-template-columns: repeat(4, 1fr); } }
+      .season-matrix .cell { border-top: 2px solid var(--gold); padding-top: .75rem; }
+      .season-matrix h3 { font-weight: 600; }
+      .season-matrix p { margin-top: .25rem; color: var(--dim); }
+      .cards { display: grid; gap: 1.5rem; margin-top: 1.5rem; }
+      .cards.filtered { margin-top: 2rem; }
+      @media (min-width: 768px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+      @media (min-width: 1024px) { .cards { grid-template-columns: repeat(3, 1fr); } }
+      .card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+      .card > a { display: block; color: inherit; text-decoration: none; }
+      .card .card-img { position: relative; display: block; }
+      .card .card-img img { width: 100%; height: 14rem; object-fit: cover; }
+      .photo-badge { position: absolute; right: .75rem; top: .75rem; border-radius: 999px; background: rgba(0,0,0,.55); padding: .25rem .75rem; font-weight: 600; color: #fff; }
+      .card-body { padding: 1.25rem; }
+      .card .meta { font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); }
+      .card h3 { font-family: var(--font-display); font-weight: 600; margin-top: .5rem; }
+      .card .type-line { margin-top: .25rem; color: var(--dim); }
+      .card .price { margin-top: .75rem; font-weight: 600; color: var(--accent); }
+      .tax-note { display: block; font-weight: 400; color: var(--dim); }
+      .price-pill { display: inline-block; border: 1px solid var(--gold); border-radius: 999px; padding: .25rem .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); }
+      .schedule { padding-top: 3.5rem; padding-bottom: 3.5rem; }
+      .schedule h2 { font-family: var(--font-display); font-weight: 600; }
+      .schedule .sub { margin-top: .5rem; max-width: 42rem; color: var(--dim); }
+      .schedule .empty { margin-top: 1.5rem; max-width: 42rem; color: var(--dim); }
+      .sched-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 1.25rem; }
+      .sched-list { margin-top: 2rem; display: grid; gap: 1rem; }
+      .status-badge { display: inline-block; border-radius: 999px; padding: .25rem .75rem; font-weight: 700; }
+      .status-open { background: var(--accent); color: var(--on-accent); }
+      .status-limited { background: var(--gold); color: var(--on-gold); }
+      .status-full { background: var(--danger); color: var(--on-danger); }
+      .status-other { background: var(--surface-alt); color: var(--dim); }
+
+      /* Tour page */
+      .tour-hero { position: relative; }
+      .tour-hero > img { width: 100%; height: 52vh; object-fit: cover; }
+      .tour-hero .shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.6), transparent); pointer-events: none; }
+      .tour-hero-text { position: absolute; left: 0; right: 0; bottom: 0; padding-bottom: 2rem; }
+      .tour-hero-text .meta { font-weight: 600; text-transform: uppercase; letter-spacing: .25em; color: var(--gold-on-photo); }
+      .tour-hero-text h1 { font-family: var(--font-display); font-weight: 500; margin-top: .5rem; max-width: 48rem; color: #fff; }
+      .album-head { padding-top: 1.5rem; }
+      .album-head h2 { font-family: var(--font-display); font-weight: 600; }
+      .album-head p { margin-top: .25rem; max-width: 42rem; color: var(--dim); }
+      .album-head .thumbs { margin-top: .75rem; }
+      .detail-grid { display: grid; gap: 2.5rem; padding-top: 2.5rem; padding-bottom: 2.5rem; }
+      @media (min-width: 1024px) {
+        .detail-grid { grid-template-columns: 1fr 360px; }
+        .price-aside { position: sticky; top: 6rem; align-self: start; }
+      }
+      .detail-grid h2.sec { font-family: var(--font-display); font-weight: 600; margin-top: 2.5rem; }
+      .facts { margin-top: 1rem; display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+      @media (min-width: 640px) { .facts { grid-template-columns: repeat(4, 1fr); } }
+      .facts > div { border-top: 2px solid var(--gold); padding-top: .75rem; }
+      .facts dt { font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); }
+      .facts dd { margin-top: .25rem; }
+      .itin { margin-top: 1rem; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+      .itin-item { border-bottom: 1px solid var(--border); }
+      .itin-item:last-child { border-bottom: none; }
+      .itin-item > button { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 1rem 0; background: none; border: none; text-align: left; color: var(--text); }
+      .itin-item .stop { font-family: var(--font-display); font-weight: 600; }
+      .itin-item .sign { color: var(--gold); }
+      .itin-item .detail { padding-bottom: 1rem; color: var(--dim); }
+      .two-col { margin-top: 2.5rem; display: grid; gap: 2rem; }
+      @media (min-width: 640px) { .two-col { grid-template-columns: 1fr 1fr; } }
+      .two-col h2 { font-family: var(--font-display); font-weight: 600; }
+      .tick-list { list-style: none; margin: .75rem 0 0; padding: 0; color: var(--dim); }
+      .tick-list li { display: flex; gap: .5rem; }
+      .tick-list li + li { margin-top: .5rem; }
+      .tick-list .dash-gold { color: var(--gold); }
+      .good { margin-top: .75rem; max-width: 42rem; color: var(--dim); }
+      .price-box { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 1.5rem; }
+      .price-box .pb-kicker { font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); }
+      .price-box .pb-status { margin-top: .75rem; }
+      .price-box .pb-price { margin-top: 1rem; font-family: var(--font-display); font-weight: 600; color: var(--accent); }
+      .price-box .pb-note { margin-top: .75rem; color: var(--dim); }
+      .price-box .btn { margin-top: 1.25rem; width: 100%; padding: .75rem 1.25rem; }
+      .not-found { padding-top: 4rem; padding-bottom: 4rem; text-align: center; color: var(--dim); }
+      .not-found a { color: var(--dim); text-underline-offset: 4px; }
+
+      /* Forms (Book Now, contact) */
+      .steps { list-style: none; margin: 2.5rem 0 0; padding: 0; }
+      .steps li { display: flex; gap: 1.5rem; }
+      .steps li + li { margin-top: 2rem; }
+      .steps .num { font-family: var(--font-display); color: var(--gold); }
+      .steps .txt { max-width: 36rem; padding-top: .5rem; }
+      .form-title { font-family: var(--font-display); font-weight: 600; margin-top: 3.5rem; }
+      form.book { padding-bottom: 4rem; }
+      .form-grid { display: grid; gap: 1.25rem; }
+      @media (min-width: 640px) {
+        .form-grid { grid-template-columns: 1fr 1fr; }
+        .form-grid .full { grid-column: 1 / -1; }
+      }
+      .field label, label.lbl { display: block; font-weight: 600; }
+      .notice { background: var(--gold-soft); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.2rem; margin-top: 1.4rem; }
+      .notice h3 { font-family: var(--font-display); font-weight: 600; margin-bottom: .4rem; }
+      .request-text { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin: .8rem 0; max-height: 22rem; overflow: auto; }
+      .form-actions { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
+      .error-note { color: var(--danger); }
+
+      /* About */
+      .about-img { margin-top: 1.5rem; width: 100%; height: 18rem; object-fit: cover; border-radius: var(--radius); }
+      .about-body { margin-top: 2rem; max-width: 42rem; }
+      .fb-row { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 1rem; }
+      .contact-form { margin-top: 1.5rem; max-width: 36rem; }
+      .contact-form .btn { padding: .75rem 1.5rem; }
+
+      /* Testimonials */
+      .testi-grid { margin-top: 2.5rem; display: grid; gap: 1.5rem; }
+      @media (min-width: 768px) { .testi-grid { grid-template-columns: repeat(2, 1fr); } }
+      @media (min-width: 1024px) { .testi-grid { grid-template-columns: repeat(3, 1fr); } }
+      .testi { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 1.5rem; }
+      .testi-top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+      .stars { letter-spacing: .1em; color: var(--gold); }
+      .stars .off { color: var(--border); }
+      .demo-badge { border-radius: 999px; background: var(--gold-soft); padding: .25rem .75rem; font-weight: 700; color: var(--gold); }
+      .testi blockquote { margin-top: 1rem; flex: 1; font-family: var(--font-display); }
+      .testi-foot { margin-top: 1.5rem; display: flex; align-items: center; gap: .75rem; border-top: 1px solid var(--border); padding-top: 1rem; }
+      .avatar { width: 3rem; height: 3rem; border-radius: 50%; object-fit: cover; flex: none; }
+      .avatar-initial { display: flex; align-items: center; justify-content: center; background: var(--accent); color: var(--on-accent); font-family: var(--font-display); font-weight: 600; }
+      .testi-name { display: block; font-weight: 600; }
+      .testi-detail { display: block; color: var(--dim); }
+      .testi-book { margin-top: 3rem; }
+      .empty-note { margin-top: 2.5rem; max-width: 36rem; color: var(--dim); }
+
+      /* Questions & policies */
+      .faq-list { margin-top: 2rem; }
+      .faq-item { border-top: 2px solid var(--gold); padding-top: 1rem; }
+      .faq-item h2 { font-family: var(--font-display); font-weight: 600; }
+      .faq-item p { margin-top: .5rem; color: var(--dim); }
+      .faq-item p.policy { white-space: pre-wrap; }
+
+      /* Admin editor (static page: edits apply in this tab, export to publish) */
+      #admin-root { --factor-headings: 1; --factor-body: 1; --factor-small: 1; font-size: 16px; padding-bottom: 2.5rem; }
+      #admin-root .page-title { margin-top: 1.6rem; }
+      #admin-root .btn { padding: .55rem 1.1rem; border-radius: var(--radius); font-size: .98rem; }
+      #admin-root .btn-small { padding: .35rem .8rem; min-height: 2.25rem; font-size: .92rem; }
+      #admin-root .btn-green { background: var(--accent); color: var(--on-accent); }
+      .admin-note { background: var(--gold-soft); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.2rem; margin: 1.2rem 0; max-width: 56rem; }
+      .admin-actions { display: flex; gap: .7rem; flex-wrap: wrap; align-items: center; margin: 1rem 0 1.6rem; }
+      .admin-status { color: var(--dim); font-size: .92rem; }
+      details.admin-group { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-bottom: 1rem; padding: .4rem 1.1rem 1.1rem; }
+      details.admin-group > summary { cursor: pointer; font-family: var(--font-display); font-size: 1.45rem; font-weight: 600; padding: .55rem 0; }
+      .admin-row { display: grid; grid-template-columns: 11rem 1fr 1fr; gap: .8rem; align-items: start; padding: .55rem 0; border-bottom: 1px solid var(--border); }
+      .admin-row:last-child { border-bottom: none; }
+      .admin-row .k { font-size: .85rem; color: var(--dim); word-break: break-word; padding-top: .55rem; }
+      .admin-row label { display: block; font-size: .8rem; color: var(--dim); margin-bottom: .25rem; font-weight: 700; letter-spacing: .04em; }
+      @media (max-width: 760px) { .admin-row { grid-template-columns: 1fr; gap: .45rem; } .admin-row .k { padding-top: .2rem; } }
+      .admin-sub { border-top: 1px solid var(--border); padding: 1rem 0 .4rem; }
+      .admin-sub:first-of-type { border-top: none; }
+      .admin-sub h3 { font-family: var(--font-display); font-size: 1.3rem; margin: 0 0 .6rem; }
+      .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem 1.2rem; }
+      @media (max-width: 760px) { .admin-grid { grid-template-columns: 1fr; } }
+      .admin-grid .full { grid-column: 1 / -1; }
+      .admin-grid label { display: block; font-size: .88rem; font-weight: 600; margin-bottom: .3rem; }
+      #admin-root select, #admin-root input[type="text"], #admin-root input[type="email"],
+      #admin-root input[type="tel"], #admin-root input[type="number"], #admin-root input[type="date"],
+      #admin-root textarea {
+        font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+        border-radius: var(--radius); padding: .5rem .65rem; width: 100%; font-size: 1rem;
+      }
+      .admin-thumb { height: 3.2rem; width: auto; max-width: 10rem; object-fit: contain; margin-top: .4rem; }
+      .admin-tour-imgs { display: flex; flex-wrap: wrap; gap: .45rem; margin: .5rem 0; }
+      .admin-tour-imgs img { width: 5.2rem; height: 3.6rem; object-fit: cover; border-radius: 2px; }
+
+      /* Size controls and live preview in Admin. */
+      .size-preview { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 1rem 1.1rem; margin: 1rem 0 1.4rem; overflow: hidden; }
+      .size-preview-label { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 0 0 .8rem; }
+      .size-preview-brand { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+      .size-preview-logo { height: calc(40px * var(--size-logo)); width: auto; max-width: min(62vw, calc(190px * var(--size-logo))); object-fit: contain; }
+      .size-preview-site-name { font-family: var(--font-display); font-weight: 600; letter-spacing: .025em; font-size: calc(clamp(18px, 4.5vw, 20px) * var(--size-site-name)); line-height: 1.05; }
+      .size-preview-site-name .gold { color: var(--gold); }
+      .size-preview-hero-name { margin: 1rem 0 0; color: var(--gold); font-weight: 600; line-height: 1.375; letter-spacing: .3em; text-transform: uppercase; overflow-wrap: anywhere;
+        font-size: calc(12px * clamp(.55, calc(var(--size-text) * var(--size-small) * var(--size-page-home)), 2.2) * var(--size-site-name) * var(--size-hero-name)); }
+      .size-preview-heading { font-family: var(--font-display); font-weight: 600; font-size: calc(30px * var(--factor-headings)); line-height: 1.2; margin: .35rem 0 0; }
+      .size-preview-body { font-size: calc(16px * var(--factor-body)); color: var(--dim); margin: .45rem 0 0; }
+      .size-preview-small { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.1rem; font-size: calc(14px * var(--factor-small)); margin: .8rem 0 0; }
+      .size-preview-small .preview-button { background: var(--gold); color: var(--on-gold); border-radius: var(--radius); padding: .25rem .75rem; font-weight: 600; }
+      .size-group-title { font-size: 1rem; font-weight: 700; margin: 1.4rem 0 .2rem; }
+      .size-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0 2rem; }
+      @media (max-width: 760px) { .size-controls { grid-template-columns: 1fr; } }
+      .size-control { border-bottom: 1px solid var(--border); padding: .8rem 0; min-width: 0; }
+      .size-control-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .8rem; }
+      .size-control-head label { font-weight: 600; }
+      .size-reset-one { background: none; border: none; padding: .15rem 0; min-height: 0; color: var(--gold); font: inherit; font-size: .82rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+      .size-help { color: var(--dim); font-size: .84rem; margin: .2rem 0 0; }
+      .size-control-row { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; }
+      .size-control-row .size-end { color: var(--dim); font-size: .8rem; flex: none; }
+      .size-control-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--gold); }
+      .size-number { display: flex; align-items: center; gap: .3rem; flex: none; }
+      .size-number input { width: 4.6rem; }
+
+      /* Background colour controls in Admin: preset swatches, a colour
+         picker and a hex field, with a live preview. The whole page
+         previews too, since the palette variables change in place. */
+      .bg-current { font-weight: 600; margin: .8rem 0 0; }
+      .bg-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .8rem; margin-top: 1rem; }
+      .bg-swatch { background: none; border: none; padding: 0; text-align: left; color: var(--text); font: inherit; }
+      .bg-swatch-chip { display: flex; align-items: center; justify-content: center; height: 2.9rem; border: 1px solid var(--border); border-radius: var(--radius); font-weight: 700; }
+      .bg-swatch[aria-pressed="true"] .bg-swatch-chip { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--gold); }
+      .bg-swatch-name { display: block; margin-top: .4rem; font-weight: 600; font-size: .9rem; line-height: 1.3; }
+      .bg-swatch-hex { display: block; color: var(--dim); font-size: .82rem; }
+      .bg-custom-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem 1.4rem; margin-top: 1.2rem; }
+      .bg-custom-row label { display: block; font-weight: 600; font-size: .88rem; margin-bottom: .3rem; }
+      #admin-root input[type="color"] { width: 4.2rem; height: 2.75rem; padding: .25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+      #admin-root input.bg-hex { width: 8.5rem; }
+      .bg-preview { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); padding: 1rem 1.1rem; margin-top: 1.2rem; }
+      .bg-preview-label { font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); margin: 0 0 .7rem; }
+      .bg-preview-heading { font-family: var(--font-display); font-weight: 600; font-size: 1.6rem; line-height: 1.2; }
+      .bg-preview-body { color: var(--dim); margin-top: .35rem; }
+      .bg-preview-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: .9rem 1rem; margin-top: .9rem; }
+      .bg-preview-card .meta { font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); font-size: .82rem; }
+      .bg-preview-card .price { margin-top: .3rem; font-weight: 600; color: var(--accent); }
+      .bg-preview-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1rem; }
+      .bg-preview-actions .btn { padding: .55rem 1.1rem; border-radius: var(--radius); }
+      .bg-back-row { margin-top: 1.1rem; }
+    </style>
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap header-in">
+        <a class="brand-link" href="#/" id="wordmark" aria-label="Linh Photo and Tours — home"></a>
+        <nav class="main" aria-label="Main">
+          <a class="tx-sm" href="#/all-tours" data-i18n="tours">Tour</a>
+          <a class="tx-sm" href="#/about" data-i18n="about">Về chúng tôi</a>
+          <a class="tx-sm" href="#/testimonials" data-i18n="testimonials">Cảm nhận khách hàng</a>
+        </nav>
+        <div class="header-right">
+          <div class="lang-toggle" role="group" aria-label="Language">
+            <button type="button" class="tx-xs" id="lang-vi" aria-label="Switch language to VI">VI</button>
+            <button type="button" class="tx-xs" id="lang-en" aria-label="Switch language to EN">EN</button>
+          </div>
+          <a class="btn btn-header book-nav tx-sm" href="#/book" data-i18n="bookNowNav">Đặt tour ngay</a>
+          <button type="button" class="hamb tx-2xl" id="menu-btn" aria-label="Menu" aria-expanded="false">☰</button>
+        </div>
+      </div>
+      <nav class="mobile-menu" id="mobile-menu" aria-label="Menu" hidden>
+        <a class="menu-link tx-base" href="#/all-tours" data-i18n="tours">Tour</a>
+        <a class="menu-link tx-base" href="#/about" data-i18n="about">Về chúng tôi</a>
+        <a class="menu-link tx-base" href="#/testimonials" data-i18n="testimonials">Cảm nhận khách hàng</a>
+        <a class="btn btn-gold tx-base" href="#/book" data-i18n="bookNowNav">Đặt tour ngay</a>
+      </nav>
+    </header>
+
+    <main id="app"></main>
+
+    <footer class="site">
+      <div class="wrap footer-in">
+        <div id="footer-name"></div>
+        <p class="footer-tagline tx-sm" data-i18n="footerTagline"></p>
+        <p class="footer-regions tx-sm" data-i18n="regionsServed"></p>
+        <div class="footer-links tx-sm">
+          <a href="#/faq" data-i18n="faqTitle"></a>
+          <a href="#/about" data-i18n="about"></a>
+          <a href="#/testimonials" data-i18n="testimonials"></a>
+          <span id="footer-fb"></span>
+          <a href="#/admin">Admin</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      "use strict";
+      /* ---------- Copy: Vietnamese (primary) and English, as on the main site ---------- */
+      var DICTS = {
+        vi: {
+          tours: "Tour",
+          bookNowNav: "Đặt tour ngay",
+          about: "Về chúng tôi",
+          testimonials: "Cảm nhận khách hàng",
+          heroKicker: "Linh Photo and Tours",
+          heroTitle: "Khám phá Canada qua những hành trình cá nhân hóa và nhiếp ảnh tuyệt đẹp",
+          heroSub: "Tour riêng • Trải nghiệm nhóm nhỏ • Nhiếp ảnh chuyên nghiệp",
+          exploreTours: "Khám phá các tour",
+          bookNow: "Đặt tour ngay",
+          homeSlideshowTitle: "Khoảnh khắc Canada",
+          homeSlideshowSub: "Từ bờ biển British Columbia đến phố cổ Quebec — những nơi Linh đưa bạn đến, qua bốn mùa.",
+          whoTitle: "Linh Photo & Tours là ai?",
+          whoBody: "Linh Photo & Tours tổ chức các hành trình khám phá Canada theo nhóm nhỏ và tour riêng — mỗi chuyến đi được thiết kế quanh chính nhóm của bạn, và nhiếp ảnh là dấu ấn riêng: bạn không chỉ ngắm cảnh, bạn có mặt trong những bức ảnh đẹp của chuyến đi.",
+          servicesTitle: "Dịch vụ của chúng tôi",
+          svc1Title: "Tour nhóm (ghép đoàn)",
+          svc1: "Các chuyến khởi hành theo lịch hằng năm, giá theo người được niêm yết công khai — xem lịch tour nhóm bên dưới.",
+          svc2Title: "Tour riêng trong ngày",
+          svc2: "Chỉ nhóm của bạn, giá khởi điểm theo số lượng khách — Linh báo giá chính xác khi bạn gửi yêu cầu.",
+          svc3Title: "Tour riêng nhiều ngày & thiết kế riêng",
+          svc3: "Hành trình nhiều ngày hoặc thiết kế hoàn toàn theo ý bạn — báo giá riêng cho từng yêu cầu.",
+          whyTitle: "Điều làm nên khác biệt",
+          why1Title: "Nhiếp ảnh là dấu ấn",
+          why1: "Mỗi tour đều kèm những bức ảnh được chụp và chỉnh sửa cẩn thận — kỷ niệm của chuyến đi theo bạn về nhà.",
+          why2Title: "Thong thả, theo nhịp của bạn",
+          why2: "Nán lại bên hồ, bỏ qua nơi không gọi mời bạn. Không chạy theo lịch trình xe buýt.",
+          why3Title: "Thiết kế cho từng nhóm",
+          why3: "Số khách, mùa, khách sạn và di chuyển đều ảnh hưởng đến giá — vì vậy tour nhiều ngày được báo giá riêng, minh bạch trước khi bạn quyết định.",
+          featuredTitle: "Tour nổi bật",
+          scheduleTitle: "Lịch tour nhóm hằng năm",
+          scheduleSub: "Các chuyến tour nhóm (ghép đoàn) khởi hành theo lịch — giá theo người, công khai, tính bằng CAD.",
+          scheduleEmpty: "Lịch tour nhóm đang được cập nhật. Vui lòng quay lại sau hoặc gửi yêu cầu đặt tour.",
+          departure: "Khởi hành",
+          maxGroup: "Tối đa",
+          statusOpen: "Đang mở đặt tour",
+          statusLimited: "Sắp hết chỗ",
+          statusFull: "Đã đầy",
+          statusWaitlist: "Danh sách chờ",
+          statusComingSoon: "Sắp mở",
+          footerTagline: "Khám phá Canada qua những hành trình cá nhân hóa và nhiếp ảnh tuyệt đẹp.",
+          regionsServed: "British Columbia · Alberta · Ontario · Quebec (gồm Montreal)",
+          moreOnFacebook: "Xem thêm ảnh trên Facebook",
+          allTours: "Tất cả tour",
+          toursIntro: "Mọi tour đều ở một nơi — lọc theo địa điểm (Location) hoặc theo mùa (Seasons) để tìm chuyến đi của bạn.",
+          byLocation: "Theo địa điểm",
+          bySeason: "Theo mùa",
+          filterRegion: "Địa điểm",
+          filterSeason: "Mùa",
+          allRegions: "Tất cả địa điểm",
+          allSeasons: "Tất cả các mùa",
+          pricePerPerson: "Theo người",
+          pricePerGroup: "Theo nhóm",
+          startingFrom: "Giá từ",
+          priceOnRequest: "Báo giá theo yêu cầu",
+          beforeTax: "chưa gồm thuế",
+          afterTax: "đã gồm thuế",
+          cadNote: "Giá tính bằng CAD",
+          viewTour: "Xem tour",
+          noToursMatch: "Chưa có tour nào khớp với lựa chọn này.",
+          atAGlance: "Tổng quan",
+          duration: "Thời lượng",
+          groupSize: "Quy mô nhóm",
+          pickup: "Điểm đón",
+          walkingLevel: "Đi bộ",
+          itinerary: "Hành trình, từng điểm dừng",
+          included: "Bao gồm",
+          notIncluded: "Không bao gồm",
+          goodToKnow: "Điều cần biết",
+          tourTypeGroup: "Tour nhóm (ghép đoàn)",
+          tourTypePrivateDay: "Tour riêng trong ngày",
+          tourTypePrivateMultiday: "Tour riêng nhiều ngày",
+          tourTypeCustom: "Tour thiết kế riêng",
+          priceGroupNote: "Giá theo người, công khai.",
+          priceStartingNote: "Giá khởi điểm — giá chính xác tùy số khách, mùa và dịch vụ đi kèm.",
+          priceQuoteNote: "Tour này được báo giá theo yêu cầu vì chi phí thay đổi theo số khách, mùa, giá khách sạn và phương tiện di chuyển. Nhấn “Đặt tour ngay” và điền đầy đủ thông tin để nhận báo giá.",
+          bookPageTitle: "Đặt tour ngay",
+          bookIntro: "Bốn bước đơn giản: gửi yêu cầu → Linh gửi báo giá → bạn xác nhận đặt tour → thông tin tiền cọc và ngày đến hạn thanh toán phần còn lại xuất hiện trong “Chuyến đi của tôi”. Trang web không thu thanh toán trực tuyến.",
+          step1: "Gửi yêu cầu đặt tour với đầy đủ thông tin bên dưới",
+          step2: "Linh xem xét và gửi báo giá cho bạn",
+          step3: "Bạn xác nhận — đặt tour được ghi nhận kèm tiền cọc và ngày đến hạn của phần còn lại",
+          step4: "Ngày đi tour — rồi ảnh của bạn được giao",
+          formTitle: "Yêu cầu báo giá — tour riêng & thiết kế riêng",
+          formIntro: "Form này dành cho tour riêng và tour thiết kế theo yêu cầu. Điền đầy đủ các mục bắt buộc, nút “Đặt tour ngay” sẽ hiện ra — yêu cầu của bạn được gửi thẳng cho Linh để chuẩn bị báo giá.",
+          fTour: "Tour hoặc điểm đến bạn chọn",
+          fTourCustom: "Điểm đến khác / chưa chắc chắn",
+          fDates: "Ngày dự định đi",
+          fGuests: "Số khách",
+          fDuration: "Thời lượng chuyến đi",
+          fBudget: "Ngân sách dự kiến (không bắt buộc)",
+          fSpecial: "Yêu cầu đặc biệt",
+          fName: "Họ và tên",
+          fEmail: "Email",
+          fPhone: "Số điện thoại",
+          fWhatsapp: "WhatsApp",
+          fMessenger: "Messenger",
+          fHeardFrom: "Bạn biết đến Linh Photo & Tour qua đâu?",
+          heardSelect: "Chọn một đáp án…",
+          heardGoogle: "Tìm kiếm Google",
+          heardFacebook: "Facebook",
+          heardInstagram: "Instagram",
+          heardFriend: "Bạn bè / gia đình giới thiệu",
+          heardGuest: "Khách cũ giới thiệu",
+          heardAgency: "Đại lý / đối tác du lịch",
+          heardOther: "Khác",
+          albumTitle: "Album ảnh của tour",
+          albumSub: "Ảnh ví dụ về những nơi trong tour này — bấm vào ảnh nhỏ để xem lớn. Linh có thể thay bằng ảnh từ các chuyến đi thật trong phần Quản trị.",
+          prevPhoto: "Ảnh trước",
+          nextPhoto: "Ảnh tiếp theo",
+          viewPhoto: "Xem ảnh",
+          contactNote: "Điền ít nhất một kênh liên lạc ngoài email (điện thoại, WhatsApp hoặc Messenger) nếu có thể.",
+          quoteSentTitle: "Yêu cầu của bạn đã sẵn sàng để gửi!",
+          quoteSent: "Trang web này không tự lưu yêu cầu — hãy gửi nội dung bên dưới cho Linh bằng email hoặc Facebook, Linh sẽ chuẩn bị báo giá và liên lạc lại với bạn.",
+          backToTours: "Quay lại danh sách tour",
+          email: "Email",
+          yourName: "Tên của bạn",
+          guests: "khách",
+          aboutTitle: "Về chúng tôi — Linh Photo and Tours",
+          aboutBody1: "Linh Photo & Tours tổ chức tour riêng và trải nghiệm nhóm nhỏ khắp Canada, với nhiếp ảnh chuyên nghiệp là dấu ấn của mỗi chuyến đi.",
+          aboutBody2: "Các cặp đôi, gia đình và nhóm nhỏ — nhiều khách đến từ nước ngoài — chọn chúng tôi vì một ngày thong thả được thiết kế riêng, và vì họ được có mặt trong những bức ảnh đẹp của chính chuyến đi.",
+          contactTitle: "Liên hệ",
+          contactSub: "Hãy viết tại đây và Linh sẽ đích thân trả lời. Để đặt tour, hãy dùng form “Đặt tour ngay” — Linh nhận đủ thông tin cần thiết để chuẩn bị báo giá cho bạn.",
+          yourMessage: "Tin nhắn của bạn",
+          sendMessage: "Gửi tin nhắn",
+          messageSent: "Cảm ơn bạn — tin nhắn của bạn đã đến với Linh.",
+          faqTitle: "Câu hỏi & chính sách",
+          faq1Q: "Vì sao một số tour không có giá công khai?",
+          faq1A: "Chi phí thay đổi theo số khách, mùa, giá khách sạn và phương tiện di chuyển. Tour nhóm có giá theo người công khai; tour riêng trong ngày có giá khởi điểm; tour riêng nhiều ngày và tour thiết kế riêng được báo giá theo yêu cầu.",
+          faq2Q: "Đặt tour như thế nào?",
+          faq2A: "Nhấn “Đặt tour ngay”, điền đầy đủ thông tin và gửi. Linh nhận yêu cầu, chuẩn bị báo giá và liên lạc lại với bạn. Khi bạn xác nhận, đặt tour xuất hiện trong “Chuyến đi của tôi” — đăng nhập chỉ bằng email, không cần mật khẩu.",
+          faq3Q: "Thanh toán thế nào?",
+          faq3A: "Trang web không thu thanh toán trực tuyến và không bao giờ thu thập số thẻ. Đặt tour của bạn ghi rõ tiền cọc (theo % và số tiền) và ngày đến hạn của phần còn lại; Linh liên lạc với bạn về thanh toán và xác nhận khi đã nhận.",
+          faq4Q: "Tiền cọc là bao nhiêu?",
+          faq4A: "Một tỷ lệ phần trăm trên tổng giá tour, được ghi cả bằng phần trăm và số tiền trong xác nhận đặt tour của bạn, kèm ngày đến hạn của phần còn lại.",
+          policyTitle: "Hủy tour & hoàn tiền",
+          policyEmpty: "Chính sách hủy và hoàn tiền bằng văn bản của Linh sẽ xuất hiện tại đây. Trước khi được công bố, các điều khoản ghi trong xác nhận đặt tour của chính bạn là điều khoản áp dụng.",
+          policyNote: "Yêu cầu hủy và hoàn tiền được gửi từ “Chuyến đi của tôi” và do Linh đích thân quyết định — không bao giờ tự động.",
+          spring: "Xuân",
+          summer: "Hạ",
+          autumn: "Thu",
+          winter: "Đông",
+          testimonialsTitle: "Khách hàng nói gì về chúng tôi",
+          testimonialsSub: "Cảm nhận của những vị khách đã đồng hành cùng Linh Photo and Tours khắp Canada.",
+          testimonialsEmpty: "Chưa có cảm nhận nào được đăng. Hãy quay lại sau — hoặc gửi yêu cầu đặt tour để trở thành vị khách tiếp theo.",
+          testimonialDemo: "Ví dụ mẫu",
+          photoCountLabel: "ảnh",
+          copied: "Đã sao chép!",
+          copyRequest: "Sao chép yêu cầu",
+          emailSubject: "Yêu cầu báo giá — Linh Photo and Tours",
+          msgReady: "Hãy gửi nội dung bên dưới cho Linh bằng email hoặc Facebook.",
+          msgReadyTitle: "Tin nhắn của bạn đã sẵn sàng!",
+          msgSubject: "Tin nhắn gửi Linh Photo and Tours",
+          reqBudget: "Ngân sách dự kiến",
+          reqDate: "Ngày dự định đi",
+          reqDuration: "Thời lượng chuyến đi",
+          reqEmail: "Email",
+          reqGuests: "Số khách",
+          reqHeard: "Biết đến Linh Photo & Tour qua",
+          reqMessenger: "Messenger",
+          reqName: "Họ và tên",
+          reqPhone: "Số điện thoại",
+          reqSpecial: "Yêu cầu đặc biệt",
+          reqTour: "Tour / điểm đến",
+          reqWhatsapp: "WhatsApp",
+          sendByEmail: "Mở trong ứng dụng email",
+          sendViaFacebook: "Gửi qua Facebook",
+          "season:British Columbia:Spring": "Hoa nở, thác nước chảy mạnh nhất",
+          "season:British Columbia:Summer": "Bờ biển, núi non, những buổi tối dài",
+          "season:British Columbia:Autumn": "Mùa cá hồi, sắc vàng của thông và vườn nho",
+          "season:British Columbia:Winter": "Khu trượt tuyết, ngắm bão biển",
+          "season:Alberta:Spring": "Hồ tan băng, đường mòn vắng lặng",
+          "season:Alberta:Summer": "Hồ Moraine và các hồ trên núi đẹp nhất",
+          "season:Alberta:Autumn": "Thông vàng rực rỡ, mùa nai sừng tấm",
+          "season:Alberta:Winter": "Hồ đóng băng, đi bộ trên băng, cơ hội ngắm cực quang",
+          "season:Ontario:Spring": "Vườn hoa thành phố, Niagara mùa xuân",
+          "season:Ontario:Summer": "Hồ Ontario, lễ hội, Niagara",
+          "season:Ontario:Autumn": "Sắc lá mùa thu — mùa đặc trưng nhất",
+          "season:Ontario:Winter": "Ánh đèn thành phố, lễ hội mùa đông",
+          "season:Quebec:Spring": "Quán sân thượng mở lại, phố cổ thức giấc",
+          "season:Quebec:Summer": "Mùa lễ hội ở Montreal, Quebec cổ sôi động nhất",
+          "season:Quebec:Autumn": "Chợ và sắc lá phong",
+          "season:Quebec:Winter": "Phố tuyết, lễ hội Carnaval — tấm bưu thiếp mùa đông",
+        },
+        en: {
+          tours: "Tours",
+          bookNowNav: "Book Now",
+          about: "About Us",
+          testimonials: "Testimonials",
+          heroKicker: "Linh Photo and Tours",
+          heroTitle: "Discover Canada through personalized journeys and beautiful photography",
+          heroSub: "Private Tours • Small Group Experiences • Professional Photography",
+          exploreTours: "Explore Tours",
+          bookNow: "Book Now",
+          homeSlideshowTitle: "Moments across Canada",
+          homeSlideshowSub: "From the British Columbia coast to old Quebec — the places Linh takes you, through all four seasons.",
+          whoTitle: "Who is Linh Photo & Tours?",
+          whoBody: "Linh Photo & Tours runs small-group and private journeys across Canada — each trip shaped around your own party, with photography as the signature: you don't just see the place, you are in its best photographs.",
+          servicesTitle: "What we offer",
+          svc1Title: "Group tours (join-in)",
+          svc1: "Departures on an annual schedule, with per-person prices listed publicly — see the group tour schedule below.",
+          svc2Title: "Private day tours",
+          svc2: "Your group only, with starting prices by party size — Linh confirms the exact price when you send a request.",
+          svc3Title: "Multi-day private & custom tours",
+          svc3: "Multi-day journeys, or a trip designed entirely around you — individually quoted for each request.",
+          whyTitle: "What sets us apart",
+          why1Title: "Photography is the signature",
+          why1: "Every tour includes photographs taken and edited with care — the memories of the trip travel home with you.",
+          why2Title: "Unhurried, at your pace",
+          why2: "Linger at the lake. Skip what does not call to you. No bus-window timetable.",
+          why3Title: "Designed for each group",
+          why3: "Party size, season, hotel rates and transport all move the cost — so multi-day tours are quoted individually, transparently, before you decide.",
+          featuredTitle: "Featured tours",
+          scheduleTitle: "Annual group tour schedule",
+          scheduleSub: "Join-in group departures on a set schedule — per-person prices, public, in CAD.",
+          scheduleEmpty: "The group tour schedule is being updated. Please check back, or send a booking request.",
+          departure: "Departure",
+          maxGroup: "Max",
+          statusOpen: "Open for Booking",
+          statusLimited: "Limited Availability",
+          statusFull: "Fully Booked",
+          statusWaitlist: "Waitlist",
+          statusComingSoon: "Coming Soon",
+          footerTagline: "Discover Canada through personalized journeys and beautiful photography.",
+          regionsServed: "British Columbia · Alberta · Ontario · Quebec (including Montreal)",
+          moreOnFacebook: "More photography on Facebook",
+          allTours: "All tours",
+          toursIntro: "Every tour in one place — filter by Location or by Season to find your trip.",
+          byLocation: "By location",
+          bySeason: "By season",
+          filterRegion: "Location",
+          filterSeason: "Season",
+          allRegions: "All locations",
+          allSeasons: "All seasons",
+          pricePerPerson: "Per person",
+          pricePerGroup: "Per group",
+          startingFrom: "From",
+          priceOnRequest: "Price on request",
+          beforeTax: "before tax",
+          afterTax: "tax included",
+          cadNote: "Prices in CAD",
+          viewTour: "View tour",
+          noToursMatch: "No tours match that combination yet.",
+          atAGlance: "At a glance",
+          duration: "Duration",
+          groupSize: "Group size",
+          pickup: "Pickup",
+          walkingLevel: "Walking",
+          itinerary: "The day, stop by stop",
+          included: "Included",
+          notIncluded: "Not included",
+          goodToKnow: "Good to know",
+          tourTypeGroup: "Group tour (join-in)",
+          tourTypePrivateDay: "Private day tour",
+          tourTypePrivateMultiday: "Multi-day private tour",
+          tourTypeCustom: "Custom-designed tour",
+          priceGroupNote: "Per-person price, publicly listed.",
+          priceStartingNote: "Starting price — the exact price depends on party size, season and services included.",
+          priceQuoteNote: "This tour is quoted on request, because costs vary with the number of participants, the season, hotel rates and transportation. Click “Book Now” and fill in all fields to get a quotation.",
+          bookPageTitle: "Book Now",
+          bookIntro: "Four simple steps: send your request → Linh sends a quotation → you confirm the booking → your deposit and balance due date appear in “My Trips”. This website does not take online payment.",
+          step1: "Send the booking request with all fields below filled in",
+          step2: "Linh reviews it and sends you a quotation",
+          step3: "You confirm — the booking is recorded with its deposit and balance due date",
+          step4: "Tour day — then your photos, delivered",
+          formTitle: "Quotation request — private & custom tours",
+          formIntro: "This form is for private, custom-tailored tours. Fill in every required field and the “Book Now” button appears — your request goes straight to Linh to prepare your quotation.",
+          fTour: "Selected tour or destination",
+          fTourCustom: "Another destination / not sure yet",
+          fDates: "Intended travel dates",
+          fGuests: "Number of guests",
+          fDuration: "Trip duration",
+          fBudget: "Estimated budget (optional)",
+          fSpecial: "Special requests",
+          fName: "Your name",
+          fEmail: "Email",
+          fPhone: "Phone number",
+          fWhatsapp: "WhatsApp",
+          fMessenger: "Messenger",
+          fHeardFrom: "How do you know about Linh Photo & Tour?",
+          heardSelect: "Choose one…",
+          heardGoogle: "Google search",
+          heardFacebook: "Facebook",
+          heardInstagram: "Instagram",
+          heardFriend: "Friend / family referral",
+          heardGuest: "Referred by a previous guest",
+          heardAgency: "Travel agency / partner",
+          heardOther: "Other",
+          albumTitle: "Tour photo album",
+          albumSub: "Example pictures of the places on this tour — tap a thumbnail to view it large. Linh can replace them with photos from real departures in Admin.",
+          prevPhoto: "Previous photo",
+          nextPhoto: "Next photo",
+          viewPhoto: "View photo",
+          contactNote: "Add at least one contact channel besides email (phone, WhatsApp or Messenger) if you can.",
+          quoteSentTitle: "Your request is ready to send!",
+          quoteSent: "This website does not store requests itself — send the text below to Linh by email or Facebook, and she will prepare your quotation and reply.",
+          backToTours: "Back to tours",
+          email: "Email",
+          yourName: "Your name",
+          guests: "guests",
+          aboutTitle: "About Us — Linh Photo and Tours",
+          aboutBody1: "Linh Photo and Tours runs private tours and small-group experiences across Canada, with professional photography as the signature of every trip.",
+          aboutBody2: "Couples, families and small groups — many visiting from overseas — choose us for an unhurried day designed around them, and for being in the picture, well taken, on their own trip.",
+          contactTitle: "Contact",
+          contactSub: "Write here and Linh replies personally. To book, use the “Book Now” form — it arrives with everything Linh needs to prepare your quotation.",
+          yourMessage: "Your message",
+          sendMessage: "Send message",
+          messageSent: "Thank you — your message is with Linh.",
+          faqTitle: "Questions & policies",
+          faq1Q: "Why do some tours have no public price?",
+          faq1A: "Costs vary with the number of participants, the season, hotel rates and transportation. Group tours list per-person prices publicly; private day tours show starting prices; multi-day private and custom tours are quoted on request.",
+          faq2Q: "How does booking work?",
+          faq2A: "Click “Book Now”, fill in all fields and send. Linh receives your request, prepares a quotation and replies. When you confirm, the booking appears in “My Trips” — sign in with your email only, no password.",
+          faq3Q: "How does payment work?",
+          faq3A: "This website takes no online payment and never collects card numbers. Your booking confirmation states the deposit (as a % and a $ amount) and the balance due date; Linh contacts you about payment and confirms receipt.",
+          faq4Q: "What is the deposit?",
+          faq4A: "A percentage of your tour total, shown as both a percentage and a dollar amount on your booking confirmation, with the balance due date beside it.",
+          policyTitle: "Cancellation & refunds",
+          policyEmpty: "Linh's written cancellation and refund policy will appear here. Until it is published, the terms stated on your own booking confirmation are the terms that apply to your booking.",
+          policyNote: "Cancellation and refund requests are made from My Trips and are decided by Linh personally — never automatically.",
+          spring: "Spring",
+          summer: "Summer",
+          autumn: "Autumn",
+          winter: "Winter",
+          testimonialsTitle: "What our guests say",
+          testimonialsSub: "Words from guests who have travelled across Canada with Linh Photo and Tours.",
+          testimonialsEmpty: "No testimonials published yet. Please check back — or send a booking request and become our next guest.",
+          testimonialDemo: "Demo example",
+          photoCountLabel: "photos",
+          copied: "Copied!",
+          copyRequest: "Copy the request",
+          emailSubject: "Quotation request — Linh Photo and Tours",
+          msgReady: "Send the text below to Linh by email or Facebook.",
+          msgReadyTitle: "Your message is ready!",
+          msgSubject: "Message for Linh Photo and Tours",
+          reqBudget: "Estimated budget",
+          reqDate: "Intended travel date",
+          reqDuration: "Trip duration",
+          reqEmail: "Email",
+          reqGuests: "Number of guests",
+          reqHeard: "How they know about Linh Photo & Tour",
+          reqMessenger: "Messenger",
+          reqName: "Name",
+          reqPhone: "Phone",
+          reqSpecial: "Special requests",
+          reqTour: "Tour / destination",
+          reqWhatsapp: "WhatsApp",
+          sendByEmail: "Open in your email app",
+          sendViaFacebook: "Send via Facebook",
+          "season:British Columbia:Spring": "Blossom, waterfalls at full flow",
+          "season:British Columbia:Summer": "Coast, mountains, long evenings",
+          "season:British Columbia:Autumn": "Salmon run, larch and vineyard colour",
+          "season:British Columbia:Winter": "Snow resorts, storm watching",
+          "season:Alberta:Spring": "Lakes thawing, quiet trails",
+          "season:Alberta:Summer": "Moraine and alpine lakes at their peak",
+          "season:Alberta:Autumn": "Golden larches, elk season",
+          "season:Alberta:Winter": "Frozen lakes, ice walks, aurora chances",
+          "season:Ontario:Spring": "City gardens, Niagara in spring flow",
+          "season:Ontario:Summer": "Lake Ontario, festivals, Niagara",
+          "season:Ontario:Autumn": "Fall colour — the signature season",
+          "season:Ontario:Winter": "City lights, winter festivals",
+          "season:Quebec:Spring": "Terraces reopen, old towns wake",
+          "season:Quebec:Summer": "Festival season in Montreal, old Quebec at its liveliest",
+          "season:Quebec:Autumn": "Markets and maple colour",
+          "season:Quebec:Winter": "Snow streets, Carnaval — the winter postcard",
+        }
+      };
+
+      /* ---------- Tour catalogue: the live tours from the main Linh Photo and Tours site ---------- */
+      var TOURS = [
+        {
+          slug: "moraine-lake-sunrise", name: "Moraine Lake at Sunrise", region: "Alberta",
+          seasons: ["Summer", "Autumn"], duration: "Full day", groupSize: "Your group only, up to 6",
+          pickup: "Canmore or Banff — confirmed in your proposal", walking: "Gentle",
+          summary: "The Valley of the Ten Peaks before the crowds: turquoise water, alpenglow on the peaks, and time to simply stand there. Linh photographs your group at the rockpile viewpoint.",
+          itinerary: [
+            { stop: "Before dawn", detail: "Pickup and the quiet drive into Banff National Park." },
+            { stop: "Sunrise", detail: "The rockpile viewpoint as first light touches the Ten Peaks." },
+            { stop: "Mid-morning", detail: "The lakeshore trail at an unhurried pace, with photo stops." },
+            { stop: "Afternoon", detail: "A second viewpoint in the valley, then the return drive." }
+          ],
+          included: ["Private guide and photographer (Linh)", "Private transport from pickup", "Edited digital photos of your group after the tour"],
+          notIncluded: ["Meals", "National park pass, unless stated in your proposal"],
+          goodToKnow: "Sunrise timing changes with the season; your proposal confirms the exact pickup time. Layers are essential even in summer.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 4000, pricePerson: 1000, tax: "before",
+          img: "assets/img_00.jpg",
+          gallery: ["assets/img_01.jpg", "assets/img_00.jpg", "assets/img_02.jpg", "assets/img_03.jpg"]
+        },
+        {
+          slug: "abraham-lake-ice-bubbles", name: "Abraham Lake Ice Bubbles", region: "Alberta",
+          seasons: ["Winter"], duration: "Full day", groupSize: "Your group only, up to 6",
+          pickup: "Confirmed in your proposal", walking: "Moderate — walking on ice",
+          summary: "Methane bubbles frozen in clear lake ice, stacked like coins under your boots, with the front ranges of the Rockies behind. A winter phenomenon photographers travel across the world for.",
+          itinerary: [
+            { stop: "Morning", detail: "Drive the David Thompson Highway with stops as the light allows." },
+            { stop: "Midday", detail: "Onto the ice with cleats: bubble fields, cracks and pressure ridges." },
+            { stop: "Golden hour", detail: "Sunset light across the ice before the return drive." }
+          ],
+          included: ["Private guide and photographer (Linh)", "Ice cleats", "Edited digital photos of your group after the tour"],
+          notIncluded: ["Meals", "Winter clothing — a packing list is sent before the tour"],
+          goodToKnow: "Ice conditions are weather-dependent; if the ice is unsafe, Linh proposes the nearest alternative date. Extreme cold is normal — dress for −20 °C.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 8000, pricePerson: 600, tax: "before",
+          img: "assets/img_04.jpg", gallery: ["assets/img_05.jpg", "assets/img_03.jpg", "assets/img_06.jpg", "assets/img_07.webp"]
+        },
+        {
+          slug: "golden-larches", name: "Golden Larches of the High Valleys", region: "Alberta",
+          seasons: ["Autumn"], duration: "Full day", groupSize: "Your group only, up to 6",
+          pickup: "Canmore or Banff — confirmed in your proposal", walking: "Moderate",
+          summary: "For a few short weeks the larch valleys turn gold against grey rock and first snow. A slower autumn day built around the colour, not the checklist.",
+          itinerary: [
+            { stop: "Morning", detail: "Into the high valley as the larches catch the sun." },
+            { stop: "Midday", detail: "Unhurried walking among the golden stands, with photo stops." },
+            { stop: "Afternoon", detail: "A lake viewpoint for the last light, then the return drive." }
+          ],
+          included: ["Private guide and photographer (Linh)", "Private transport from pickup", "Edited digital photos of your group after the tour"],
+          notIncluded: ["Meals", "National park pass, unless stated in your proposal"],
+          goodToKnow: "Larch season is short and weather decides the exact week; flexible dates get the best colour.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 6000, pricePerson: 1000, tax: "before",
+          img: "assets/img_03.jpg", gallery: ["assets/img_05.jpg", "assets/img_06.jpg", "assets/img_04.jpg", "assets/img_08.jpg"]
+        },
+        {
+          slug: "portraits-in-the-rockies", name: "Portraits in the Rockies", region: "Alberta",
+          seasons: ["Spring", "Summer", "Autumn", "Winter"], duration: "Half day", groupSize: "Your group only",
+          pickup: "Confirmed in your proposal", walking: "Gentle",
+          summary: "A private portrait session in a mountain landscape: couples, families, and travellers who want to be in the picture, well taken — Linh directs gently and shoots in natural light.",
+          itinerary: [
+            { stop: "Arrival", detail: "Meet at the chosen location; a short walk to the first setting." },
+            { stop: "The session", detail: "Several settings and groupings, guided but never stiff." },
+            { stop: "After", detail: "Your edited gallery is delivered digitally after the session." }
+          ],
+          included: ["Photographer (Linh)", "Edited digital gallery", "Print options offered after delivery"],
+          notIncluded: ["Transport to the location, unless stated in your proposal", "Outfits and styling"],
+          goodToKnow: "Golden hour gives the kindest light; Linh recommends a time when you book. Guest photos are never published without written permission.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 1200, pricePerson: 350, tax: "before",
+          img: "assets/img_06.jpg", gallery: ["assets/img_08.jpg", "assets/img_05.jpg", "assets/img_03.jpg", "assets/img_09.jpg"]
+        },
+        {
+          slug: "vancouver-coast", name: "Vancouver Between Ocean and Mountains", region: "British Columbia",
+          seasons: ["Spring", "Summer"], duration: "Full day", groupSize: "Your group only, up to 6",
+          pickup: "Your Vancouver hotel — confirmed in your proposal", walking: "Gentle",
+          summary: "A coastal city held between the Pacific and the Coast Mountains: harbour light, seawall air, and viewpoints chosen for the hour, not the tour-bus schedule.",
+          itinerary: [
+            { stop: "Morning", detail: "Harbour and seawall in the early light." },
+            { stop: "Midday", detail: "Stanley Park's forest and shoreline at a walking pace." },
+            { stop: "Evening", detail: "A west-facing viewpoint for sunset over English Bay." }
+          ],
+          included: ["Private guide and photographer (Linh)", "Edited digital photos of your group after the tour"],
+          notIncluded: ["Meals", "Attraction admissions, unless stated in your proposal"],
+          goodToKnow: "Coastal weather changes quickly; layers and a light rain shell are wise in any season.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 700, pricePerson: 120, tax: "before",
+          img: "assets/img_09.jpg", gallery: ["assets/img_05.jpg", "assets/img_03.jpg", "assets/img_06.jpg", "assets/img_07.webp"]
+        },
+        {
+          slug: "toronto-autumn", name: "Toronto in Autumn Colour", region: "Ontario",
+          seasons: ["Autumn"], duration: "Full day", groupSize: "Your group only, up to 6",
+          pickup: "Your Toronto hotel — confirmed in your proposal", walking: "Gentle",
+          summary: "The city's signature season: maple colour in the ravines and parks, the skyline behind it, and neighbourhoods taken slowly on foot.",
+          itinerary: [
+            { stop: "Morning", detail: "Fall colour in a ravine park while the light is soft." },
+            { stop: "Midday", detail: "Historic neighbourhoods and markets, unhurried." },
+            { stop: "Evening", detail: "The skyline at dusk from a chosen viewpoint." }
+          ],
+          included: ["Private guide and photographer (Linh)", "Edited digital photos of your group after the tour"],
+          notIncluded: ["Meals", "Attraction admissions, unless stated in your proposal"],
+          goodToKnow: "Peak colour usually arrives in October, but the exact week belongs to the weather, not the calendar.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 1000, pricePerson: 250, tax: "before",
+          img: "assets/img_10.jpg", gallery: ["assets/img_11.webp", "assets/img_12.jpg", "assets/img_09.jpg", "assets/img_06.jpg"]
+        },
+        {
+          slug: "old-montreal", name: "Old Montreal, Slowly", region: "Quebec",
+          seasons: ["Spring", "Summer", "Autumn"], duration: "Full day", groupSize: "Your group only, up to 6",
+          pickup: "Your Old Montreal hotel — confirmed in your proposal", walking: "Gentle — cobblestones",
+          summary: "Stone streets, the old port, and terraces reopening with the season — Montreal's oldest quarter taken at walking pace, in English or French as you prefer.",
+          itinerary: [
+            { stop: "Morning", detail: "The old town's stone streets before they fill." },
+            { stop: "Midday", detail: "The old port and a market stop." },
+            { stop: "Evening", detail: "Terrace light and the river at dusk." }
+          ],
+          included: ["Private guide and photographer (Linh)", "Edited digital photos of your group after the tour"],
+          notIncluded: ["Meals", "Attraction admissions, unless stated in your proposal"],
+          goodToKnow: "Cobblestones are beautiful and uneven — comfortable shoes matter more than elegant ones.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 2000, pricePerson: 300, tax: "before",
+          img: "assets/img_11.webp", gallery: ["assets/img_12.jpg", "assets/img_10.jpg", "assets/img_07.webp", "assets/img_06.jpg"]
+        },
+        {
+          slug: "old-quebec-winter", name: "Old Quebec in Winter", region: "Quebec",
+          seasons: ["Winter"], duration: "Full day", groupSize: "Your group only, up to 6",
+          pickup: "Your Old Quebec hotel — confirmed in your proposal", walking: "Gentle — snow and ice underfoot",
+          summary: "The winter postcard, lived from inside: snow falling on Petit-Champlain, the Breakneck Stairs, warm doorways, and the St. Lawrence in ice.",
+          itinerary: [
+            { stop: "Morning", detail: "The upper town and its viewpoints over the frozen river." },
+            { stop: "Midday", detail: "Down the Breakneck Stairs into Petit-Champlain." },
+            { stop: "Evening", detail: "Snow-lit streets as the lamps come on." }
+          ],
+          included: ["Private guide and photographer (Linh)", "Edited digital photos of your group after the tour"],
+          notIncluded: ["Meals", "Winter clothing — a packing list is sent before the tour"],
+          goodToKnow: "Quebec winter is genuinely cold; the day is planned with warm indoor pauses. Ice grips are provided if conditions call for them.",
+          type: "private_day", priceVisibility: "starting", status: "open",
+          departure: "", maxGroup: null, priceGroup: 2000, pricePerson: 400, tax: "before",
+          img: "assets/img_07.webp", gallery: ["assets/img_12.jpg", "assets/img_11.webp", "assets/img_04.jpg", "assets/img_06.jpg"]
+        }
+      ];
+
+      var REGIONS = ["British Columbia", "Alberta", "Ontario", "Quebec"];
+      var SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
+      var SEASON_IMGS = { Spring: "assets/img_09.jpg", Summer: "assets/img_05.jpg", Autumn: "assets/img_10.jpg", Winter: "assets/img_07.webp" };
+      /* Homepage slideshow photos, matched from the Space. */
+      var HOME_SLIDES = [
+        { src: "assets/img_09.jpg", vi: "Vancouver, British Columbia", en: "Vancouver, British Columbia" },
+        { src: "assets/img_05.jpg", vi: "Hồ Moraine, Alberta", en: "Moraine Lake, Alberta" },
+        { src: "assets/img_03.jpg", vi: "Mùa thông vàng, Alberta", en: "Golden larch season, Alberta" },
+        { src: "assets/img_04.jpg", vi: "Hồ Abraham, Alberta", en: "Abraham Lake, Alberta" },
+        { src: "assets/img_06.jpg", vi: "Cùng nhau trên hành trình", en: "Together on the journey" },
+        { src: "assets/img_10.jpg", vi: "Toronto, Ontario", en: "Toronto, Ontario" },
+        { src: "assets/img_11.webp", vi: "Montreal, Quebec", en: "Montreal, Quebec" },
+        { src: "assets/img_12.jpg", vi: "Phố cổ Quebec, Quebec", en: "Old Quebec, Quebec" },
+        { src: "assets/img_07.webp", vi: "Quebec mùa đông, Quebec", en: "Quebec in winter, Quebec" }
+      ];
+      /* Site identity, Facebook links and testimonials — all editable
+         in Admin (#/admin), nothing fixed in the page markup. */
+      var SITE = {
+        name: "Linh Photo and Tours",
+        logo: "assets/img_13.jpg",
+        heroImage: "assets/img_05.jpg",
+        aboutImage: "assets/img_06.jpg",
+        policy: ""
+      };
+      var FB_LINKS = [
+        { label: "", url: "https://www.facebook.com/share/1M5xiNXGzE/?mibextid=wwXIfr" },
+        { label: "", url: "https://www.facebook.com/share/1CVsRruzkD/?mibextid=wwXIfr" }
+      ];
+      /* Admin-adjustable text & logo sizes, as percentages where 100 is
+         the built-in size — the same controls and ranges as the Space:
+         all page text, headings, body, small text, logo, site name, the
+         homepage hero name line, and each public page separately. The
+         static copy has no Log in / My Trips pages, so those are the
+         page sizes that apply here. */
+      var DEFAULT_SIZES = {
+        text: 100, headings: 100, body: 100, small: 100,
+        logo: 100, siteName: 100, heroName: 100,
+        pages: {
+          headerFooter: 100, home: 100, tours: 100, tour: 100, book: 100,
+          about: 100, testimonials: 100, faq: 100
+        }
+      };
+      var SIZE_RANGES = {
+        text: [80, 140], headings: [80, 160], body: [80, 150], small: [80, 150],
+        logo: [50, 220], siteName: [70, 180], heroName: [50, 300], page: [80, 140]
+      };
+      var SIZES = JSON.parse(JSON.stringify(DEFAULT_SIZES));
+      /* Current approved sizes from the Space. */
+      SIZES.logo = 160;
+      SIZES.siteName = 130;
+      SIZES.heroName = 130;
+      /* Admin background colour (Admin → Background colours), as in the
+         Space: the original black-green (#121613) is the default for
+         every visitor, light and dark mode alike. The newer background
+         colours are saved below as options admin can choose instead
+         (preset swatch, colour picker or hex); text, card and button
+         colours are derived from the chosen colour so they stay
+         readable, and "Back to original black-green (default)"
+         returns to the original. */
+      var ORIGINAL_BACKGROUND = "#121613";
+      var BACKGROUND = { mode: "default", color: ORIGINAL_BACKGROUND };
+      var BG_PRESETS = [
+        ["#121613", "Đen xanh lá gốc — mặc định", "Original black-green — default"],
+        ["#f7f4ee", "Kem ấm", "Warm cream"],
+        ["#0f2340", "Xanh navy nửa đêm", "Midnight navy"],
+        ["#1e3a2f", "Xanh rừng đậm", "Deep forest green"],
+        ["#2b2118", "Nâu cà phê", "Espresso brown"],
+        ["#5c2320", "Đỏ rượu vang", "Burgundy"],
+        ["#33243d", "Tím mận đậm", "Deep plum"],
+        ["#eef2ec", "Xanh xô thơm nhạt", "Pale sage"],
+        ["#f3e9d7", "Cát ấm", "Warm sand"],
+        ["#e8eef5", "Xanh trời nhạt", "Pale sky"]
+      ];
+      /* Demo examples only — clearly labelled, for Linh to replace with
+         real guests' words in Admin. */
+      var TESTIMONIALS = [
+        {
+          name: "Example guest 1",
+          detailVi: "Ví dụ mẫu — sửa hoặc xóa trong Quản trị",
+          detailEn: "Demo example — edit or delete in Admin",
+          demo: true, rating: 5, photo: "",
+          vi: "Đây là cảm nhận mẫu. Linh hãy thay bằng lời thật của khách hàng trong Quản trị → Cảm nhận khách hàng.",
+          en: "This is an example testimonial. Linh can replace it with a real guest's words in Admin → Testimonials."
+        },
+        {
+          name: "Example guest 2",
+          detailVi: "Ví dụ mẫu — sửa hoặc xóa trong Quản trị",
+          detailEn: "Demo example — edit or delete in Admin",
+          demo: true, rating: 5, photo: "",
+          vi: "Thêm tên khách, tour họ đã đi và cảm nhận của họ — bằng tiếng Việt, tiếng Anh, hoặc cả hai.",
+          en: "Add the guest's name, the tour they took and their words — in Vietnamese, English, or both."
+        },
+        {
+          name: "Example guest 3",
+          detailVi: "Ví dụ mẫu — sửa hoặc xóa trong Quản trị",
+          detailEn: "Demo example — edit or delete in Admin",
+          demo: true, rating: 5, photo: "",
+          vi: "Có thể tải ảnh của khách, chọn số sao, ẩn hoặc xóa bất kỳ cảm nhận nào — không có gì cố định.",
+          en: "Upload a guest photo, set the star rating, hide or delete any testimonial — nothing here is fixed."
+        }
+      ];
+      var HEARD_KEYS = ["google", "facebook", "instagram", "friend", "guest", "agency", "other"];
+
+      /* ---------- App state & helpers ---------- */
+      var lang = "vi";
+      try {
+        var saved = window.localStorage.getItem("linh-lang");
+        if (saved === "en" || saved === "vi") lang = saved;
+      } catch (e) { /* storage unavailable — session-only language */ }
+      var app = document.getElementById("app");
+      var albumTimer = null;
+      var currentPageKey = "home";
+
+      function clampSize(value, range) {
+        var n = Number(value);
+        if (!isFinite(n)) return 100;
+        return Math.min(range[1], Math.max(range[0], Math.round(n)));
+      }
+      function normalizeSizes(input) {
+        var s = input && typeof input === "object" ? input : {};
+        var pages = s.pages && typeof s.pages === "object" ? s.pages : {};
+        function page(key) { return clampSize(pages[key], SIZE_RANGES.page); }
+        return {
+          text: clampSize(s.text, SIZE_RANGES.text),
+          headings: clampSize(s.headings, SIZE_RANGES.headings),
+          body: clampSize(s.body, SIZE_RANGES.body),
+          small: clampSize(s.small, SIZE_RANGES.small),
+          logo: clampSize(s.logo, SIZE_RANGES.logo),
+          siteName: clampSize(s.siteName, SIZE_RANGES.siteName),
+          heroName: clampSize(s.heroName, SIZE_RANGES.heroName),
+          pages: {
+            headerFooter: page("headerFooter"), home: page("home"),
+            tours: page("tours"), tour: page("tour"), book: page("book"),
+            about: page("about"), testimonials: page("testimonials"),
+            faq: page("faq")
+          }
+        };
+      }
+      function applySizes() {
+        SIZES = normalizeSizes(SIZES);
+        var root = document.documentElement.style;
+        root.setProperty("--size-text", SIZES.text / 100);
+        root.setProperty("--size-headings", SIZES.headings / 100);
+        root.setProperty("--size-body", SIZES.body / 100);
+        root.setProperty("--size-small", SIZES.small / 100);
+        root.setProperty("--size-logo", SIZES.logo / 100);
+        root.setProperty("--size-site-name", SIZES.siteName / 100);
+        root.setProperty("--size-hero-name", SIZES.heroName / 100);
+        root.setProperty("--size-page-header-footer", SIZES.pages.headerFooter / 100);
+        root.setProperty("--size-page-home", SIZES.pages.home / 100);
+        root.setProperty("--size-page-tours", SIZES.pages.tours / 100);
+        root.setProperty("--size-page-tour", SIZES.pages.tour / 100);
+        root.setProperty("--size-page-book", SIZES.pages.book / 100);
+        root.setProperty("--size-page-about", SIZES.pages.about / 100);
+        root.setProperty("--size-page-testimonials", SIZES.pages.testimonials / 100);
+        root.setProperty("--size-page-faq", SIZES.pages.faq / 100);
+        /* The Admin back-end itself never changes size. */
+        root.setProperty("--size-page-current",
+          currentPageKey === "admin" ? 1 : (SIZES.pages[currentPageKey] || 100) / 100);
+      }
+
+      /* ---------- Background colour palette ---------- */
+      function normalizeHex(value) {
+        var s = String(value == null ? "" : value).trim().toLowerCase();
+        if (s.charAt(0) === "#") s = s.slice(1);
+        if (/^[0-9a-f]{3}$/.test(s)) s = s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+        return /^[0-9a-f]{6}$/.test(s) ? "#" + s : "";
+      }
+      function normalizeBackground(input) {
+        /* The original black-green is the default: an explicit
+           "default"/"auto"/"original" choice, a missing or invalid
+           choice (for example an older settings file with no
+           background), and picking the original colour itself all
+           mean the default. Any other colour is a saved option admin
+           chose instead, as in the Space. */
+        if (input && typeof input === "object" &&
+            (input.mode === "default" || input.mode === "auto" ||
+             input.mode === "original")) {
+          return { mode: "default", color: ORIGINAL_BACKGROUND };
+        }
+        var color = "";
+        if (typeof input === "string") color = normalizeHex(input);
+        else if (input && typeof input === "object" && input.mode === "custom") color = normalizeHex(input.color);
+        if (!color || color === ORIGINAL_BACKGROUND) {
+          return { mode: "default", color: ORIGINAL_BACKGROUND };
+        }
+        return { mode: "custom", color: color };
+      }
+      function hexRgb(hex) {
+        return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+      }
+      function rgbHex(rgb) {
+        return "#" + rgb.map(function (v) {
+          var s = Math.round(Math.min(255, Math.max(0, v))).toString(16);
+          return s.length === 1 ? "0" + s : s;
+        }).join("");
+      }
+      function mixRgb(a, b, t) {
+        return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+      }
+      function luminance(rgb) {
+        var f = rgb.map(function (v) {
+          v = v / 255;
+          return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
+      }
+      function contrastRatio(a, b) {
+        var la = luminance(a), lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+      }
+      /* Nudge a colour toward white or black until it reads clearly
+         (at least 4.5:1, with a small margin for hex rounding) on
+         every background it sits on. */
+      function ensureContrast(rgb, backgrounds, toward) {
+        var c = rgb, i, j, ok;
+        for (i = 0; i < 60; i++) {
+          ok = true;
+          for (j = 0; j < backgrounds.length; j++) {
+            if (contrastRatio(c, backgrounds[j]) < 4.6) { ok = false; break; }
+          }
+          if (ok) break;
+          c = mixRgb(c, toward, 0.07);
+        }
+        return c;
+      }
+      function onColor(rgb) {
+        var dark = hexRgb("#141310"), white = [255, 255, 255];
+        return contrastRatio(dark, rgb) >= contrastRatio(white, rgb) ? dark : white;
+      }
+      /* The full palette for one background colour. The original
+         black-green (the default) and the warm cream option give
+         exactly their original palettes, fixed for every visitor; any
+         other colour derives its card, text and button colours. */
+      function backgroundPalette(hex) {
+        if (hex === "#f7f4ee") return { scheme: "light", vars: {
+          "--bg": "#f7f4ee", "--surface": "#fffdf9", "--surface-alt": "#efe9dd",
+          "--text": "#1c1e1c", "--dim": "#5d665e", "--border": "#ddd5c3",
+          "--accent": "#1e3a2f", "--accent-text": "#ffffff", "--on-accent": "#ffffff",
+          "--gold": "#b08d3e", "--gold-soft": "#f3ead3", "--on-gold": "#ffffff",
+          "--gold-on-photo": "#b08d3e", "--danger": "#9c3a2e", "--on-danger": "#ffffff"
+        } };
+        if (hex === "#121613") return { scheme: "dark", vars: {
+          "--bg": "#121613", "--surface": "#1b201c", "--surface-alt": "#242a25",
+          "--text": "#ece7db", "--dim": "#a3ab9f", "--border": "#39413a",
+          "--accent": "#7fae97", "--accent-text": "#10160f", "--on-accent": "#10160f",
+          "--gold": "#cda959", "--gold-soft": "#2c2a20", "--on-gold": "#ffffff",
+          "--gold-on-photo": "#cda959", "--danger": "#e08a7a", "--on-danger": "#ffffff"
+        } };
+        var bg = hexRgb(hex), white = [255, 255, 255], black = [0, 0, 0];
+        var lum = luminance(bg);
+        var dark = contrastRatio(white, bg) >= contrastRatio(black, bg);
+        var surface, surfaceAlt, text, border, accentBase, goldBase, dangerBase, goldSoft;
+        if (dark) {
+          /* Very dark backgrounds get lighter cards, as now; mid-dark
+             ones get darker cards so light text keeps its contrast. */
+          if (lum < 0.04) {
+            surface = mixRgb(bg, white, 0.08); surfaceAlt = mixRgb(bg, white, 0.15);
+            goldSoft = mixRgb(bg, hexRgb("#cda959"), 0.22);
+          } else {
+            surface = mixRgb(bg, black, 0.16); surfaceAlt = mixRgb(bg, black, 0.28);
+            goldSoft = mixRgb(mixRgb(bg, black, 0.25), hexRgb("#cda959"), 0.12);
+          }
+          text = mixRgb(bg, white, 0.97);
+          border = mixRgb(bg, white, 0.24);
+          accentBase = hexRgb("#7fae97"); goldBase = hexRgb("#cda959"); dangerBase = hexRgb("#e08a7a");
+        } else {
+          surface = mixRgb(bg, white, 0.55);
+          surfaceAlt = lum > 0.5 ? mixRgb(bg, black, 0.06) : mixRgb(bg, white, 0.22);
+          goldSoft = lum > 0.5 ? mixRgb(bg, hexRgb("#b08d3e"), 0.16)
+                               : mixRgb(mixRgb(bg, white, 0.35), hexRgb("#b08d3e"), 0.12);
+          text = mixRgb(bg, black, 0.94);
+          border = mixRgb(bg, black, 0.22);
+          accentBase = hexRgb("#1e3a2f"); goldBase = hexRgb("#b08d3e"); dangerBase = hexRgb("#9c3a2e");
+        }
+        var toward = dark ? white : black;
+        var dim = ensureContrast(mixRgb(text, bg, 0.32), [bg, surface, surfaceAlt], text);
+        var accent = ensureContrast(accentBase, [bg, surface, surfaceAlt], toward);
+        var gold = ensureContrast(goldBase, [bg, surface, surfaceAlt, goldSoft], toward);
+        var danger = ensureContrast(dangerBase, [bg, surface], toward);
+        return { scheme: dark ? "dark" : "light", vars: {
+          "--bg": hex, "--surface": rgbHex(surface), "--surface-alt": rgbHex(surfaceAlt),
+          "--text": rgbHex(text), "--dim": rgbHex(dim), "--border": rgbHex(border),
+          "--accent": rgbHex(accent), "--accent-text": rgbHex(onColor(accent)),
+          "--on-accent": rgbHex(onColor(accent)),
+          "--gold": rgbHex(gold), "--gold-soft": rgbHex(goldSoft),
+          "--on-gold": rgbHex(onColor(gold)),
+          /* The gold name line sits on the hero photo, so it stays a
+             light gold whatever background is picked. */
+          "--gold-on-photo": "#e3c878",
+          "--danger": rgbHex(danger), "--on-danger": rgbHex(onColor(danger))
+        } };
+      }
+      var BG_VARS = ["--bg", "--surface", "--surface-alt", "--text", "--dim", "--border",
+        "--accent", "--accent-text", "--on-accent", "--gold", "--gold-soft", "--on-gold",
+        "--gold-on-photo", "--danger", "--on-danger"];
+      function applyBackground() {
+        BACKGROUND = normalizeBackground(BACKGROUND);
+        var root = document.documentElement.style;
+        /* The chosen background — the original black-green by
+           default, or a saved option admin picked — applies to every
+           visitor, light and dark mode alike. The stylesheet itself
+           is the original black-green, so the first paint already
+           matches the default. */
+        var palette = backgroundPalette(BACKGROUND.color);
+        BG_VARS.forEach(function (name) { root.setProperty(name, palette.vars[name]); });
+        root.setProperty("color-scheme", palette.scheme);
+      }
+      /* The colour the site is showing right now, for the picker/hex
+         fields. */
+      function effectiveBackgroundHex() {
+        return normalizeBackground(BACKGROUND).color;
+      }
+
+      function d() { return DICTS[lang]; }
+      function esc(s) {
+        return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      /* Only relative paths, https: links and data:image/ uploads may
+         reach an src/href — imported settings files cannot smuggle in
+         javascript: URLs or break out of an attribute. */
+      function safeUrl(u) {
+        u = String(u == null ? "" : u).trim();
+        if (/^data:image\//i.test(u)) return u;
+        if (/^https:\/\//i.test(u)) return u;
+        if (/^[a-z][a-z0-9+.-]*:/i.test(u)) return "";
+        if (u.indexOf("//") === 0) return "";
+        return u;
+      }
+      function money(n) { return "$" + Number(n).toLocaleString("en-CA"); }
+      function seasonLabel(s) {
+        var t = d();
+        return s === "Spring" ? t.spring : s === "Summer" ? t.summer : s === "Autumn" ? t.autumn : s === "Winter" ? t.winter : s;
+      }
+      function seasonsLabel(tour) { return tour.seasons.map(seasonLabel).join(" · "); }
+      function taxLabel(tour) { return tour.tax === "after" ? d().afterTax : d().beforeTax; }
+      function heardLabel(key) {
+        var t = d();
+        var map = { google: t.heardGoogle, facebook: t.heardFacebook, instagram: t.heardInstagram, friend: t.heardFriend, guest: t.heardGuest, agency: t.heardAgency, other: t.heardOther };
+        return map[key] || key;
+      }
+      function tourBySlug(slug) {
+        for (var i = 0; i < TOURS.length; i++) if (TOURS[i].slug === slug) return TOURS[i];
+        return null;
+      }
+      function stopAlbum() { if (albumTimer) { clearInterval(albumTimer); clearTimeout(albumTimer); albumTimer = null; } }
+
+      /* First word plain, the rest in gold — as in the Space. */
+      function siteNameHTML() {
+        var name = (SITE.name || "").trim() || "Linh Photo and Tours";
+        var parts = name.split(" ");
+        var first = parts.shift();
+        return esc(first) + (parts.length ? ' <span class="gold">' + esc(parts.join(" ")) + "</span>" : "");
+      }
+      function brandHTML() {
+        return '<span class="brand">' +
+          (SITE.logo ? '<img class="logo-img" src="' + esc(safeUrl(SITE.logo)) + '" alt="' + esc(SITE.name || "Linh Photo and Tours") + '">' : "") +
+          '<span class="brand-name">' + siteNameHTML() + "</span></span>";
+      }
+      function fbLabel(link, i, fallbackKey, count) {
+        if (link.label) return link.label;
+        return d()[fallbackKey] + (count > 1 ? " " + (i + 1) : "");
+      }
+      function applyChrome() {
+        applySizes();
+        applyBackground();
+        document.documentElement.lang = lang;
+        document.title = SITE.name || "Linh Photo and Tours";
+        document.querySelectorAll("[data-i18n]").forEach(function (el) {
+          var key = el.getAttribute("data-i18n");
+          if (DICTS[lang][key]) el.textContent = DICTS[lang][key];
+        });
+        var wordmark = document.getElementById("wordmark");
+        wordmark.innerHTML = brandHTML();
+        wordmark.setAttribute("aria-label", (SITE.name || "Linh Photo and Tours") + " — home");
+        document.getElementById("footer-name").innerHTML = brandHTML();
+        var fbLinks = FB_LINKS.filter(function (l) { return l.url; });
+        document.getElementById("footer-fb").innerHTML = fbLinks.map(function (link, i) {
+          return '<a href="' + esc(safeUrl(link.url)) + '" target="_blank" rel="noreferrer">' +
+            esc(fbLabel(link, i, "moreOnFacebook", fbLinks.length)) + "</a>";
+        }).join("");
+        document.getElementById("lang-vi").classList.toggle("active", lang === "vi");
+        document.getElementById("lang-en").classList.toggle("active", lang === "en");
+      }
+      function setLang(next) {
+        lang = next;
+        try { window.localStorage.setItem("linh-lang", next); } catch (e) {}
+        applyChrome();
+        render();
+      }
+      document.getElementById("lang-vi").addEventListener("click", function () { setLang("vi"); });
+      document.getElementById("lang-en").addEventListener("click", function () { setLang("en"); });
+      var menuBtn = document.getElementById("menu-btn");
+      var mobileMenu = document.getElementById("mobile-menu");
+      function closeMenu() {
+        mobileMenu.hidden = true;
+        menuBtn.setAttribute("aria-expanded", "false");
+      }
+      menuBtn.addEventListener("click", function () {
+        var open = mobileMenu.hidden;
+        mobileMenu.hidden = !open;
+        menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      mobileMenu.addEventListener("click", function (e) {
+        if (e.target.closest && e.target.closest("a")) closeMenu();
+      });
+
+      /* ---------- Views ----------
+         These mirror the Space's public pages exactly — same sections,
+         wording, order and sizes. The only differences are the ones a
+         static page cannot avoid: no Log in / My Trips (Admin is a
+         footer link instead) and the Book Now / contact forms hand the
+         visitor a ready-to-send message for email or Facebook instead
+         of storing the request. */
+      function tourTypeLabel(tour) {
+        var t = d();
+        return tour.type === "group" ? t.tourTypeGroup
+          : tour.type === "private_multiday" ? t.tourTypePrivateMultiday
+          : tour.type === "custom" ? t.tourTypeCustom
+          : t.tourTypePrivateDay;
+      }
+      function statusLabel(status) {
+        var t = d();
+        return status === "open" ? t.statusOpen
+          : status === "limited" ? t.statusLimited
+          : status === "full" ? t.statusFull
+          : status === "waitlist" ? t.statusWaitlist
+          : status === "coming_soon" ? t.statusComingSoon
+          : status;
+      }
+      function statusBadge(status) {
+        var cls = status === "open" ? "status-open"
+          : status === "limited" ? "status-limited"
+          : status === "full" ? "status-full" : "status-other";
+        return '<span class="status-badge tx-xs ' + cls + '">' + esc(statusLabel(status)) + "</span>";
+      }
+      function taxNote(tour) {
+        return d().cadNote + " · " + taxLabel(tour);
+      }
+      /* The price line, following the Space: group tours list a public
+         per-person price; private day tours show a starting price;
+         quote-only tours show the price-on-request pill. */
+      function priceLine(tour, large) {
+        var t = d();
+        var pill = '<span class="price-pill tx-xs">' + esc(t.priceOnRequest) + "</span>";
+        if (tour.priceVisibility === "quote") return pill;
+        if (tour.priceVisibility === "public" && tour.pricePerson) {
+          return money(tour.pricePerson) + " · " + esc(t.pricePerPerson) +
+            '<span class="tax-note tx-xs">' + esc(taxNote(tour)) + "</span>";
+        }
+        if (tour.priceGroup || tour.pricePerson) {
+          var cents = tour.priceGroup || tour.pricePerson;
+          var unit = tour.priceGroup ? t.pricePerGroup : t.pricePerPerson;
+          return esc(t.startingFrom) + " " + money(cents) + " · " + esc(unit) +
+            '<span class="tax-note tx-xs">' + esc(taxNote(tour)) + "</span>";
+        }
+        return '<span class="price-pill tx-xs">' +
+          esc(tour.priceVisibility === "public" ? t.statusComingSoon : t.priceOnRequest) + "</span>";
+      }
+      function tourCard(tour) {
+        var t = d();
+        var gallery = tour.gallery || [];
+        return '<article class="card"><a href="#/tour/' + encodeURIComponent(tour.slug) +
+          '" aria-label="' + esc(t.viewTour + ": " + tour.name) + '">' +
+          '<span class="card-img"><img src="' + esc(safeUrl(tour.img)) + '" alt="' + esc(tour.name) + '" loading="lazy">' +
+          (gallery.length ? '<span class="photo-badge tx-xs">' + (1 + gallery.length) + " " + esc(t.photoCountLabel) + "</span>" : "") +
+          "</span>" +
+          '<div class="card-body">' +
+            '<p class="meta tx-xs">' + esc(tour.region) + " · " + esc(seasonsLabel(tour)) + "</p>" +
+            '<h3 class="tx-2xl">' + esc(tour.name) + "</h3>" +
+            '<p class="type-line tx-sm">' + esc(tourTypeLabel(tour)) + " · " + esc(tour.duration) + " · " + esc(tour.groupSize) + "</p>" +
+            '<p class="price tx-base">' + priceLine(tour) + "</p>" +
+          "</div></a></article>";
+      }
+      function groupSchedule() {
+        var t = d();
+        var groupTours = TOURS.filter(function (tour) { return tour.type === "group"; });
+        var body;
+        if (!groupTours.length) {
+          body = '<p class="empty tx-base">' + esc(t.scheduleEmpty) + "</p>";
+        } else {
+          body = '<div class="sched-list">' + groupTours.map(function (tour) {
+            var meta = (tour.departure ? t.departure + ": " + tour.departure + " · " : "") + tour.duration +
+              (tour.maxGroup ? " · " + t.maxGroup + " " + tour.maxGroup + " " + t.guests : "") +
+              (tour.pricePerson ? " · " + money(tour.pricePerson) + " · " + t.pricePerPerson + " (" + taxNote(tour) + ")" : "");
+            var stops = (tour.itinerary || []).map(function (s) { return s.stop; }).join(" → ");
+            return '<article class="sched-card">' +
+              '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;">' +
+                '<h3 class="font-display fw-semibold tx-2xl">' + esc(tour.name) + "</h3>" +
+                statusBadge(tour.status || "open") + "</div>" +
+              '<p class="tx-sm dim" style="margin-top:.5rem;">' + esc(meta) + "</p>" +
+              (stops ? '<p class="tx-sm dim" style="margin-top:.5rem;">' + esc(stops) + "</p>" : "") +
+              '<div style="margin-top:.75rem;display:flex;flex-wrap:wrap;gap:.75rem;">' +
+                '<a class="tx-sm fw-semibold gold-c" style="text-underline-offset:4px;" href="#/tour/' + encodeURIComponent(tour.slug) + '">' + esc(t.viewTour) + " →</a>" +
+                (tour.status !== "full" && tour.status !== "coming_soon"
+                  ? '<a class="tx-sm fw-semibold accent-c" style="text-underline-offset:4px;" href="#/book?tour=' + encodeURIComponent(tour.slug) + '">' + esc(t.bookNow) + " →</a>"
+                  : "") +
+              "</div></article>";
+          }).join("") + "</div>";
+        }
+        return '<section class="wrap schedule"><h2 class="tx-3xl sm-tx-4xl">' + esc(t.scheduleTitle) + "</h2>" +
+          '<p class="sub tx-base">' + esc(t.scheduleSub) + "</p>" + body + "</section>";
+      }
+
+      /* Homepage: only the home picture background (hero) and a picture
+         slideshow in the middle. No tours are listed here — every tour
+         lives on the Tours page, reached from the header or the hero
+         buttons. The slideshow skips the hero photo so it never
+         repeats the background, as in the Space. */
+      var homeViewSlides = [];
+      function viewHome() {
+        var t = d();
+        homeViewSlides = HOME_SLIDES.filter(function (sl) {
+          return sl.src && !(SITE.heroImage.indexOf("assets/") === 0 && sl.src === SITE.heroImage);
+        });
+        var first = homeViewSlides[0] || { src: "", vi: "", en: "" };
+        var firstCaption = lang === "vi" ? first.vi : first.en;
+        var heroName = t.heroKicker || SITE.name || "Linh Photo and Tours";
+        var thumbs = homeViewSlides.map(function (sl, i) {
+          var caption = lang === "vi" ? sl.vi : sl.en;
+          return '<button type="button" data-slide="' + i + '" class="' + (i === 0 ? "active" : "") + '"' +
+            (i === 0 ? ' aria-current="true"' : "") +
+            ' aria-label="' + esc(t.viewPhoto) + " " + (i + 1) + (caption ? ": " + esc(caption) : "") + '">' +
+            '<img src="' + esc(safeUrl(sl.src)) + '" alt="" loading="lazy"></button>';
+        }).join("");
+        var slideshow = homeViewSlides.length ?
+          '<section class="wrap wrap-5 home-slideshow" aria-label="' + esc(t.homeSlideshowTitle) + '">' +
+            '<h2 class="tx-3xl sm-tx-4xl">' + esc(t.homeSlideshowTitle) + "</h2>" +
+            '<p class="slide-sub tx-base">' + esc(t.homeSlideshowSub) + "</p>" +
+            '<figure class="slideshow-main">' +
+              '<img class="slide-img slideshow-fade" id="slide-img" src="' + esc(safeUrl(first.src)) + '" alt="' + esc(firstCaption) + '">' +
+              '<div class="slideshow-shade" aria-hidden="true"></div>' +
+              (homeViewSlides.length > 1 ? '<div class="slideshow-progress" id="slide-progress" aria-hidden="true"></div>' : "") +
+              (firstCaption ? '<figcaption class="slide-caption tx-2xl" id="slide-caption">' + esc(firstCaption) + "</figcaption>" : "") +
+              (homeViewSlides.length > 1
+                ? '<button type="button" class="nav-arrow prev tx-2xl" id="slide-prev" aria-label="' + esc(t.prevPhoto) + '">‹</button>' +
+                  '<button type="button" class="nav-arrow next tx-2xl" id="slide-next" aria-label="' + esc(t.nextPhoto) + '">›</button>' +
+                  '<span class="count-badge tx-xs" id="slide-count">1 / ' + homeViewSlides.length + "</span>"
+                : "") +
+            "</figure>" +
+            '<div class="thumbs slide-thumbs center">' + thumbs + "</div>" +
+          "</section>" : "";
+        return '<section class="hero"><img class="hero-img" src="' + esc(safeUrl(SITE.heroImage)) +
+            '" alt="' + esc(SITE.name || "Linh Photo and Tours") + '">' +
+            '<div class="hero-overlay" aria-hidden="true"></div>' +
+            '<div class="wrap hero-text">' +
+              '<p class="hero-kicker">' + esc(heroName) + "</p>" +
+              '<h1 class="hero-title tx-4xl sm-tx-5xl">' + esc(t.heroTitle) + "</h1>" +
+              '<p class="hero-sub tx-base">' + esc(t.heroSub) + "</p>" +
+              '<div class="hero-actions"><a class="btn btn-gold tx-base" href="#/all-tours">' + esc(t.exploreTours) + "</a>" +
+              '<a class="btn btn-outline-white tx-base" href="#/book">' + esc(t.bookNow) + "</a></div>" +
+            "</div></section>" + slideshow;
+      }
+
+      function toursResults(region, season) {
+        var t = d();
+        var filtered = TOURS.filter(function (tour) {
+          return (!region || tour.region === region) && (!season || tour.seasons.indexOf(season) >= 0);
+        });
+        if (season === "" && region === "") {
+          return SEASONS.map(function (s) {
+            var inSeason = filtered.filter(function (tour) { return tour.seasons.indexOf(s) >= 0; });
+            if (!inSeason.length) return "";
+            var matrix = REGIONS.map(function (r) {
+              var line = t["season:" + r + ":" + s];
+              if (!line) return "";
+              return '<div class="cell"><h3 class="tx-sm">' + esc(r) + '</h3><p class="tx-sm">' + esc(line) + "</p></div>";
+            }).join("");
+            return '<section class="season-sec">' +
+              '<div class="season-banner"><img src="' + esc(safeUrl(SEASON_IMGS[s] || "")) +
+                '" alt="' + esc(seasonLabel(s)) + ' in Canada" loading="lazy">' +
+                '<div class="shade" aria-hidden="true"></div>' +
+                '<h2 class="tx-3xl">' + esc(seasonLabel(s)) + "</h2></div>" +
+              '<div class="season-matrix">' + matrix + "</div>" +
+              '<div class="cards">' + inSeason.map(tourCard).join("") + "</div></section>";
+          }).join("");
+        }
+        if (!filtered.length) {
+          return '<p class="tx-base dim" style="margin-top:2.5rem;">' + esc(t.noToursMatch) + "</p>";
+        }
+        return '<div class="cards filtered">' + filtered.map(tourCard).join("") + "</div>";
+      }
+      function viewTours() {
+        var t = d();
+        var regions = REGIONS.slice();
+        TOURS.forEach(function (tour) {
+          if (tour.region && regions.indexOf(tour.region) < 0) regions.push(tour.region);
+        });
+        var regionOpts = '<option value="">' + esc(t.allRegions) + "</option>" + regions.map(function (r) {
+          return '<option value="' + esc(r) + '">' + esc(r) + "</option>";
+        }).join("");
+        var seasonOpts = '<option value="">' + esc(t.allSeasons) + "</option>" + SEASONS.map(function (s) {
+          return '<option value="' + s + '">' + esc(seasonLabel(s)) + "</option>";
+        }).join("");
+        return '<div class="wrap page">' +
+          '<h1 class="page-title tx-4xl">' + esc(t.allTours) + "</h1>" +
+          '<p class="intro tx-base">' + esc(t.toursIntro) + "</p>" +
+          '<div class="filters">' +
+            '<label class="tx-sm">' + esc(t.byLocation) +
+              '<select class="inp tx-base" id="f-region" aria-label="' + esc(t.filterRegion) + '">' + regionOpts + "</select></label>" +
+            '<label class="tx-sm">' + esc(t.bySeason) +
+              '<select class="inp tx-base" id="f-season" aria-label="' + esc(t.filterSeason) + '">' + seasonOpts + "</select></label>" +
+          "</div>" +
+          '<div id="tours-results">' + toursResults("", "") + "</div>" +
+        "</div>" + groupSchedule();
+      }
+
+      /* Tour photo album: the cover photo plus every photo in the
+         tour's album, deduplicated, as in the Space. */
+      function tourSlides(tour) {
+        var seen = {};
+        var slides = [];
+        [tour.img].concat(tour.gallery || []).forEach(function (src) {
+          if (!src || seen[src]) return;
+          seen[src] = true;
+          slides.push(src);
+        });
+        return slides;
+      }
+      function viewTour(tour) {
+        var t = d();
+        var slides = tourSlides(tour);
+        var gallery = tour.gallery || [];
+        var thumbs = slides.map(function (src, i) {
+          return '<button type="button" data-album="' + i + '" class="' + (i === 0 ? "active" : "") +
+            '" aria-label="' + esc(t.viewPhoto) + " " + (i + 1) + '"' +
+            (i === 0 ? ' aria-current="true"' : "") +
+            '><img src="' + esc(safeUrl(src)) + '" alt="" loading="lazy"></button>';
+        }).join("");
+        var albumHead = gallery.length ?
+          '<div class="wrap album-head"><h2 class="tx-2xl">' + esc(t.albumTitle) + "</h2>" +
+            '<p class="tx-sm">' + esc(t.albumSub) + "</p>" +
+            '<div class="thumbs album-thumbs">' + thumbs + "</div></div>" : "";
+        var itin = (tour.itinerary || []).map(function (s, i) {
+          var open = i === 0;
+          return '<div class="itin-item">' +
+            '<button type="button" data-stop="' + i + '" aria-expanded="' + open + '">' +
+              '<span class="stop tx-xl">' + esc(s.stop) + '</span>' +
+              '<span class="sign" data-sign>' + (open ? "−" : "+") + "</span></button>" +
+            '<p class="detail tx-base" data-detail' + (open ? "" : " hidden") + ">" + esc(s.detail) + "</p></div>";
+        }).join("");
+        function tickList(items, dashCls) {
+          return '<ul class="tick-list tx-base">' + (items || []).map(function (x) {
+            return '<li><span class="' + dashCls + '">—</span> ' + esc(x) + "</li>";
+          }).join("") + "</ul>";
+        }
+        var note = tour.priceVisibility === "public" ? t.priceGroupNote
+          : tour.priceVisibility === "quote" ? t.priceQuoteNote
+          : t.priceStartingNote;
+        return '<section class="tour-hero">' +
+            '<img id="album-img" src="' + esc(safeUrl(slides[0] || tour.img)) + '" alt="' + esc(tour.name) + '">' +
+            '<div class="shade" aria-hidden="true"></div>' +
+            (slides.length > 1
+              ? '<button type="button" class="nav-arrow prev tx-2xl" id="album-prev" aria-label="' + esc(t.prevPhoto) + '">‹</button>' +
+                '<button type="button" class="nav-arrow next tx-2xl" id="album-next" aria-label="' + esc(t.nextPhoto) + '">›</button>' +
+                '<span class="count-badge tx-xs" id="album-count">1 / ' + slides.length + "</span>"
+              : "") +
+            '<div class="tour-hero-text"><div class="wrap">' +
+              '<p class="meta tx-xs">' + esc(tour.region) + " · " + esc(seasonsLabel(tour)) + "</p>" +
+              '<h1 class="tx-4xl sm-tx-5xl">' + esc(tour.name) + "</h1>" +
+            "</div></div></section>" +
+          albumHead +
+          '<div class="wrap detail-grid"><div>' +
+            '<p class="tx-lg lh-relaxed">' + esc(tour.summary) + "</p>" +
+            '<h2 class="sec tx-3xl">' + esc(t.atAGlance) + "</h2>" +
+            '<dl class="facts">' +
+              "<div><dt class=\"tx-xs\">" + esc(t.duration) + '</dt><dd class="tx-sm">' + esc(tour.duration) + "</dd></div>" +
+              "<div><dt class=\"tx-xs\">" + esc(t.groupSize) + '</dt><dd class="tx-sm">' + esc(tour.groupSize) + "</dd></div>" +
+              "<div><dt class=\"tx-xs\">" + esc(t.pickup) + '</dt><dd class="tx-sm">' + esc(tour.pickup) + "</dd></div>" +
+              "<div><dt class=\"tx-xs\">" + esc(t.walkingLevel) + '</dt><dd class="tx-sm">' + esc(tour.walking) + "</dd></div>" +
+            "</dl>" +
+            '<h2 class="sec tx-3xl">' + esc(t.itinerary) + '</h2><div class="itin">' + itin + "</div>" +
+            '<div class="two-col">' +
+              "<div><h2 class=\"tx-2xl\">" + esc(t.included) + "</h2>" + tickList(tour.included, "dash-gold") + "</div>" +
+              "<div><h2 class=\"tx-2xl\">" + esc(t.notIncluded) + "</h2>" + tickList(tour.notIncluded, "dim") + "</div>" +
+            "</div>" +
+            (tour.goodToKnow
+              ? '<h2 class="sec tx-2xl" style="margin-top:2.5rem;">' + esc(t.goodToKnow) + '</h2><p class="good tx-base">' + esc(tour.goodToKnow) + "</p>"
+              : "") +
+          "</div>" +
+          '<div class="price-aside"><aside class="price-box">' +
+            '<p class="pb-kicker tx-xs">' + esc(tourTypeLabel(tour)) + "</p>" +
+            (tour.type === "group" ? '<p class="pb-status">' + statusBadge(tour.status || "open") + "</p>" : "") +
+            '<p class="pb-price tx-3xl">' + priceLine(tour, true) + "</p>" +
+            '<p class="pb-note tx-sm">' + esc(note) + "</p>" +
+            '<a class="btn btn-gold tx-base" href="#/book?tour=' + encodeURIComponent(tour.slug) + '">' + esc(t.bookNow) + "</a>" +
+          "</aside></div></div>";
+      }
+
+      /* Static send panel: the public copy has no database, so the
+         filled-in request is handed back ready to send to Linh by
+         email or Facebook — the one functional difference from the
+         Space, stated plainly on the panel itself. */
+      function sendPanel(subject, text, title, body) {
+        var t = d();
+        var mailto = "mailto:?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text);
+        var fbBtns = FB_LINKS.filter(function (l) { return l.url; }).map(function (link, i, arr) {
+          return '<a class="btn btn-outline tx-base" target="_blank" rel="noreferrer" href="' +
+            esc(safeUrl(link.url)) + '">' + esc(fbLabel(link, i, "sendViaFacebook", arr.length)) + "</a>";
+        }).join("");
+        return '<div class="notice"><h3 class="tx-2xl">' + esc(title) + '</h3><p class="tx-base">' + esc(body) + "</p>" +
+          '<div class="request-text tx-base" id="request-text">' + esc(text) + "</div>" +
+          '<div class="form-actions">' +
+            '<a class="btn btn-gold tx-base" href="' + mailto + '">' + esc(t.sendByEmail) + "</a>" +
+            '<button type="button" class="btn btn-accent tx-base" id="copy-btn">' + esc(t.copyRequest) + "</button>" +
+            fbBtns +
+          "</div></div>";
+      }
+
+      function viewBook(params) {
+        var t = d();
+        var preselect = params.get("tour") || "";
+        var chosen = tourBySlug(preselect) ||
+          (/^\d+$/.test(preselect) ? TOURS[Number(preselect) - 1] : null);
+        var tourOpts = '<option value="">' + esc(t.fTourCustom) + "</option>" + TOURS.map(function (tour) {
+          return '<option value="' + esc(tour.slug) + '"' +
+            (chosen && tour.slug === chosen.slug ? " selected" : "") + ">" + esc(tour.name) + "</option>";
+        }).join("");
+        var heardOpts = '<option value="">' + esc(t.heardSelect) + "</option>" + HEARD_KEYS.map(function (k) {
+          return '<option value="' + k + '">' + esc(heardLabel(k)) + "</option>";
+        }).join("");
+        var steps = [t.step1, t.step2, t.step3, t.step4].map(function (s, i) {
+          return '<li><p class="num tx-5xl">' + (i + 1) + '</p><p class="txt tx-lg">' + esc(s) + "</p></li>";
+        }).join("");
+        function field(id, label, control) {
+          return '<div><label class="lbl tx-sm" for="' + id + '">' + esc(label) + "</label>" + control + "</div>";
+        }
+        return '<div class="wrap wrap-4" style="padding-top:2.5rem;">' +
+          '<h1 class="page-title tx-4xl">' + esc(t.bookPageTitle) + "</h1>" +
+          '<p class="intro tx-base" style="margin-top:.75rem;">' + esc(t.bookIntro) + "</p>" +
+          '<ol class="steps">' + steps + "</ol>" +
+          '<h2 class="form-title tx-3xl">' + esc(t.formTitle) + "</h2>" +
+          '<p class="intro tx-base">' + esc(t.formIntro) + "</p></div>" +
+          '<form class="wrap wrap-2 book stack-5" id="book-form" novalidate>' +
+            "<div>" +
+              '<label class="lbl tx-sm" for="b-tour">' + esc(t.fTour) + "</label>" +
+              '<select class="inp tx-base" id="b-tour">' + tourOpts + "</select>" +
+              '<input class="inp tx-base" id="b-destination" aria-label="' + esc(t.fTour) + '"' +
+                ' style="margin-top:.5rem;"' + (chosen ? " hidden" : "") + ">" +
+            "</div>" +
+            '<div class="form-grid">' +
+              field("b-date", t.fDates, '<input class="inp tx-base" type="date" id="b-date">') +
+              field("b-duration", t.fDuration, '<input class="inp tx-base" type="text" id="b-duration">') +
+              field("b-guests", t.fGuests, '<input class="inp tx-base" type="text" inputmode="numeric" id="b-guests" value="2">') +
+              field("b-budget", t.fBudget, '<input class="inp tx-base" type="text" id="b-budget">') +
+            "</div>" +
+            field("b-special", t.fSpecial, '<textarea class="inp tx-base" id="b-special" rows="3"></textarea>') +
+            '<div class="form-grid">' +
+              field("b-name", t.fName, '<input class="inp tx-base" type="text" id="b-name" autocomplete="name">') +
+              field("b-email", t.fEmail, '<input class="inp tx-base" type="email" id="b-email" autocomplete="email">') +
+              field("b-phone", t.fPhone, '<input class="inp tx-base" type="tel" id="b-phone" autocomplete="tel">') +
+              field("b-whatsapp", t.fWhatsapp, '<input class="inp tx-base" type="text" id="b-whatsapp">') +
+              '<div class="full"><label class="lbl tx-sm" for="b-messenger">' + esc(t.fMessenger) +
+                '</label><input class="inp tx-base" type="text" id="b-messenger"></div>' +
+              '<div class="full"><label class="lbl tx-sm" for="b-heard">' + esc(t.fHeardFrom) +
+                '</label><select class="inp tx-base" id="b-heard">' + heardOpts + "</select></div>" +
+            "</div>" +
+            '<p class="tx-sm dim">' + esc(t.contactNote) + "</p>" +
+            '<button type="submit" class="btn btn-gold btn-full tx-base" id="b-submit" hidden>' + esc(t.bookNow) + "</button>" +
+            '<div id="book-result"></div>' +
+          "</form>";
+      }
+
+      function viewAbout() {
+        var t = d();
+        var fb = FB_LINKS.filter(function (l) { return l.url; });
+        var fbRow = fb.length ? '<div class="fb-row">' + fb.map(function (link, i) {
+          return '<a class="btn btn-outline-gold tx-sm" target="_blank" rel="noreferrer" href="' +
+            esc(safeUrl(link.url)) + '">' + esc(fbLabel(link, i, "moreOnFacebook", fb.length)) + " →</a>";
+        }).join("") + "</div>" : "";
+        return '<div class="wrap wrap-4 page">' +
+          '<h1 class="page-title tx-4xl">' + esc(t.aboutTitle) + "</h1>" +
+          '<img class="about-img" src="' + esc(safeUrl(SITE.aboutImage)) + '" alt="' +
+            esc(SITE.name || "Linh Photo and Tours") + '" loading="lazy">' +
+          '<div class="about-body stack-5 tx-lg lh-relaxed"><p>' + esc(t.aboutBody1) + "</p><p>" + esc(t.aboutBody2) + "</p></div>" +
+          fbRow +
+          '<h2 class="form-title tx-3xl">' + esc(t.contactTitle) + "</h2>" +
+          '<p class="intro tx-base">' + esc(t.contactSub) + "</p>" +
+          '<form class="contact-form stack-4" id="contact-form" novalidate>' +
+            '<div><label class="lbl tx-sm" for="c-name">' + esc(t.yourName) +
+              '</label><input class="inp tx-base" type="text" id="c-name" autocomplete="name"></div>' +
+            '<div><label class="lbl tx-sm" for="c-email">' + esc(t.email) +
+              '</label><input class="inp tx-base" type="email" id="c-email" autocomplete="email"></div>' +
+            '<div><label class="lbl tx-sm" for="c-msg">' + esc(t.yourMessage) +
+              '</label><textarea class="inp tx-base" id="c-msg" rows="5"></textarea></div>' +
+            '<p class="error-note tx-sm" id="c-error" role="alert" hidden></p>' +
+            '<div><button type="submit" class="btn btn-accent tx-base">' + esc(t.sendMessage) + "</button></div>" +
+            '<div id="contact-result"></div>' +
+          "</form></div>";
+      }
+
+      function viewTestimonials() {
+        var t = d();
+        var cards = TESTIMONIALS.map(function (item) {
+          var quote = (lang === "vi" ? item.vi : item.en) || item.vi || item.en || "";
+          var detail = (lang === "vi" ? item.detailVi : item.detailEn) ||
+            item.detailVi || item.detailEn || item.detail || "";
+          var rating = Math.max(0, Math.min(5, Number(item.rating == null ? 5 : item.rating) || 0));
+          var stars = "★".repeat(rating) +
+            (rating < 5 ? '<span class="off">' + "★".repeat(5 - rating) + "</span>" : "");
+          var avatar = item.photo
+            ? '<img class="avatar" src="' + esc(safeUrl(item.photo)) + '" alt="' + esc(item.name) + '" loading="lazy">'
+            : '<span class="avatar avatar-initial tx-xl" aria-hidden="true">' +
+              esc((item.name || "?").trim().charAt(0).toUpperCase() || "?") + "</span>";
+          return '<article class="testi">' +
+            '<div class="testi-top"><p class="stars tx-lg" aria-label="' + rating + ' / 5">' + stars + "</p>" +
+            (item.demo ? '<span class="demo-badge tx-xs">' + esc(t.testimonialDemo) + "</span>" : "") + "</div>" +
+            '<blockquote class="tx-xl lh-relaxed">“' + esc(quote) + "”</blockquote>" +
+            '<footer class="testi-foot">' + avatar + "<span>" +
+              '<span class="testi-name tx-sm">' + esc(item.name) + "</span>" +
+              (detail ? '<span class="testi-detail tx-sm">' + esc(detail) + "</span>" : "") +
+            "</span></footer></article>";
+        }).join("");
+        return '<div class="wrap page">' +
+          '<h1 class="page-title tx-4xl">' + esc(t.testimonialsTitle) + "</h1>" +
+          '<p class="intro tx-base">' + esc(t.testimonialsSub) + "</p>" +
+          (cards ? '<div class="testi-grid">' + cards + "</div>"
+                 : '<p class="empty-note tx-base">' + esc(t.testimonialsEmpty) + "</p>") +
+          '<div class="testi-book"><a class="btn btn-gold tx-base" href="#/book">' + esc(t.bookNow) + "</a></div>" +
+        "</div>";
+      }
+
+      function viewFaq() {
+        var t = d();
+        var faqs = [[t.faq1Q, t.faq1A], [t.faq2Q, t.faq2A], [t.faq3Q, t.faq3A], [t.faq4Q, t.faq4A]];
+        var items = faqs.map(function (f) {
+          return '<div class="faq-item"><h2 class="tx-2xl">' + esc(f[0]) +
+            '</h2><p class="tx-base lh-relaxed">' + esc(f[1]) + "</p></div>";
+        }).join("");
+        var policy = (SITE.policy || "").trim() ? SITE.policy : t.policyEmpty;
+        return '<div class="wrap wrap-3 page">' +
+          '<h1 class="page-title tx-4xl">' + esc(t.faqTitle) + "</h1>" +
+          '<div class="faq-list stack-8">' + items +
+            '<div class="faq-item"><h2 class="tx-2xl">' + esc(t.policyTitle) + "</h2>" +
+            '<p class="policy tx-base lh-relaxed">' + esc(policy) + "</p>" +
+            '<p class="tx-base lh-relaxed">' + esc(t.policyNote) + "</p></div>" +
+          "</div></div>";
+      }
+
+      /* ---------- Per-view wiring ---------- */
+      function wireHome() {
+        var idx = 0;
+        var img = document.getElementById("slide-img");
+        if (!img || homeViewSlides.length < 2) return;
+        var caption = document.getElementById("slide-caption");
+        var count = document.getElementById("slide-count");
+        var progress = document.getElementById("slide-progress");
+        var thumbs = document.querySelectorAll("[data-slide]");
+        function restart(el, cls) {
+          if (!el) return;
+          el.classList.remove(cls);
+          void el.offsetWidth;
+          el.classList.add(cls);
+        }
+        function show(i) {
+          idx = ((i % homeViewSlides.length) + homeViewSlides.length) % homeViewSlides.length;
+          var slide = homeViewSlides[idx];
+          var text = lang === "vi" ? slide.vi : slide.en;
+          img.src = safeUrl(slide.src);
+          img.alt = text;
+          if (caption) caption.textContent = text;
+          if (count) count.textContent = (idx + 1) + " / " + homeViewSlides.length;
+          thumbs.forEach(function (b, j) {
+            b.classList.toggle("active", j === idx);
+            if (j === idx) b.setAttribute("aria-current", "true");
+            else b.removeAttribute("aria-current");
+          });
+          restart(img, "slideshow-fade");
+          restart(progress, "slideshow-progress");
+        }
+        /* The slideshow always runs on its own: it advances every
+           3 seconds with no interaction needed. Tapping an arrow or a
+           thumbnail jumps to that photo and restarts the timer — it
+           never stops the automatic run. */
+        function schedule() {
+          stopAlbum();
+          albumTimer = setTimeout(function () { show(idx + 1); schedule(); }, 3000);
+        }
+        document.getElementById("slide-prev").addEventListener("click", function () { show(idx - 1); schedule(); });
+        document.getElementById("slide-next").addEventListener("click", function () { show(idx + 1); schedule(); });
+        thumbs.forEach(function (b) {
+          b.addEventListener("click", function () { show(Number(b.getAttribute("data-slide"))); schedule(); });
+        });
+        schedule();
+      }
+
+      function wireTours() {
+        function go() {
+          var r = document.getElementById("f-region").value;
+          var s = document.getElementById("f-season").value;
+          document.getElementById("tours-results").innerHTML = toursResults(r, s);
+        }
+        document.getElementById("f-region").addEventListener("change", go);
+        document.getElementById("f-season").addEventListener("change", go);
+      }
+
+      function wireTour(tour) {
+        /* Itinerary accordion: one stop open at a time, first open. */
+        var buttons = document.querySelectorAll("[data-stop]");
+        buttons.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var wasOpen = btn.getAttribute("aria-expanded") === "true";
+            buttons.forEach(function (b) {
+              var item = b.parentElement;
+              var open = b === btn && !wasOpen;
+              b.setAttribute("aria-expanded", open ? "true" : "false");
+              item.querySelector("[data-sign]").textContent = open ? "−" : "+";
+              item.querySelector("[data-detail]").hidden = !open;
+            });
+          });
+        });
+        /* Album: auto-advances every 5 seconds until the visitor
+           browses by hand, then stays where they put it. */
+        var slides = tourSlides(tour);
+        var img = document.getElementById("album-img");
+        if (!img || slides.length < 2) return;
+        var idx = 0;
+        var paused = false;
+        var count = document.getElementById("album-count");
+        var thumbs = document.querySelectorAll("[data-album]");
+        function show(i) {
+          idx = ((i % slides.length) + slides.length) % slides.length;
+          img.src = safeUrl(slides[idx]);
+          if (count) count.textContent = (idx + 1) + " / " + slides.length;
+          thumbs.forEach(function (b, j) {
+            b.classList.toggle("active", j === idx);
+            if (j === idx) b.setAttribute("aria-current", "true");
+            else b.removeAttribute("aria-current");
+          });
+        }
+        function go(i) { paused = true; stopAlbum(); show(i); }
+        document.getElementById("album-prev").addEventListener("click", function () { go(idx - 1); });
+        document.getElementById("album-next").addEventListener("click", function () { go(idx + 1); });
+        thumbs.forEach(function (b) {
+          b.addEventListener("click", function () { go(Number(b.getAttribute("data-album"))); });
+        });
+        stopAlbum();
+        albumTimer = setInterval(function () { if (!paused) show(idx + 1); }, 5000);
+      }
+
+      function wireCopy(text) {
+        var btn = document.getElementById("copy-btn");
+        if (!btn) return;
+        btn.addEventListener("click", function () {
+          function done() { btn.textContent = d().copied; setTimeout(function () { btn.textContent = d().copyRequest; }, 2200); }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+          } else { fallback(); }
+          function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand("copy"); } catch (e) {}
+            document.body.removeChild(ta); done();
+          }
+        });
+      }
+
+      function wireBook() {
+        var form = document.getElementById("book-form");
+        var submit = document.getElementById("b-submit");
+        var tourSel = document.getElementById("b-tour");
+        var destination = document.getElementById("b-destination");
+        function val(id) { return document.getElementById(id).value.trim(); }
+        function destinationValue() {
+          var tour = tourBySlug(tourSel.value);
+          return tour ? tour.name : destination.value.trim();
+        }
+        /* The Book Now button appears once every required field is
+           filled (budget stays optional), as in the Space. */
+        function check() {
+          destination.hidden = !!tourBySlug(tourSel.value);
+          var ok = destinationValue() && val("b-date") && val("b-guests") &&
+                   val("b-duration") && val("b-name") && val("b-email") && val("b-heard");
+          submit.hidden = !ok;
+        }
+        form.addEventListener("input", check);
+        form.addEventListener("change", check);
+        check();
+        form.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var t = d();
+          var lines = [
+            t.reqTour + ": " + destinationValue(),
+            t.reqDate + ": " + val("b-date"),
+            t.reqGuests + ": " + val("b-guests"),
+            t.reqDuration + ": " + val("b-duration")
+          ];
+          if (val("b-budget")) lines.push(t.reqBudget + ": " + val("b-budget"));
+          if (val("b-special")) lines.push(t.reqSpecial + ": " + val("b-special"));
+          lines.push(t.reqName + ": " + val("b-name"));
+          lines.push(t.reqEmail + ": " + val("b-email"));
+          if (val("b-phone")) lines.push(t.reqPhone + ": " + val("b-phone"));
+          if (val("b-whatsapp")) lines.push(t.reqWhatsapp + ": " + val("b-whatsapp"));
+          if (val("b-messenger")) lines.push(t.reqMessenger + ": " + val("b-messenger"));
+          lines.push(t.reqHeard + ": " + heardLabel(val("b-heard")));
+          var text = lines.join("\n");
+          var result = document.getElementById("book-result");
+          result.innerHTML = sendPanel(t.emailSubject, text, t.quoteSentTitle, t.quoteSent);
+          wireCopy(text);
+          result.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+
+      function wireContact() {
+        var form = document.getElementById("contact-form");
+        function val(id) { return document.getElementById(id).value.trim(); }
+        form.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          var t = d();
+          var error = document.getElementById("c-error");
+          if (!val("c-name") || !val("c-email") || !val("c-msg")) {
+            error.textContent = t.yourMessage;
+            error.hidden = false;
+            return;
+          }
+          error.hidden = true;
+          var text = t.reqName + ": " + val("c-name") + "\n" + t.reqEmail + ": " + val("c-email") + "\n\n" + val("c-msg");
+          var result = document.getElementById("contact-result");
+          result.innerHTML = sendPanel(t.msgSubject, text, t.msgReadyTitle, t.msgReady);
+          wireCopy(text);
+          result.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+
+      /* ---------- Admin editor ----------
+         Every header, text, photo, link and testimonial on the site is
+         edited here — nothing is fixed in the markup. This is the static
+         public copy, so edits apply live in this browser tab for preview;
+         Export downloads one settings file (logo and uploaded photos
+         included) which is what gets published for all visitors, and
+         Import loads such a file back in. */
+      var adminStatusMsg = "";
+      var resetArmed = false;
+      var DEFAULT_SETTINGS = "";
+      function al(vi, en) { return lang === "vi" ? vi : en; }
+      function exportSettings() {
+        return {
+          version: 3, site: SITE, sizes: SIZES, background: BACKGROUND, dicts: DICTS, tours: TOURS,
+          testimonials: TESTIMONIALS, fbLinks: FB_LINKS,
+          slides: HOME_SLIDES, seasons: SEASON_IMGS, regions: REGIONS
+        };
+      }
+      function applySettings(s) {
+        if (!s || typeof s !== "object") throw new Error("bad settings");
+        if (s.site) SITE = s.site;
+        if (s.sizes) SIZES = normalizeSizes(s.sizes);
+        /* Older settings files have no background — original black-green default. */
+        BACKGROUND = normalizeBackground(s.background);
+        if (s.dicts && s.dicts.vi && s.dicts.en) DICTS = s.dicts;
+        if (Array.isArray(s.tours)) TOURS = s.tours;
+        if (Array.isArray(s.testimonials)) TESTIMONIALS = s.testimonials;
+        if (Array.isArray(s.fbLinks)) FB_LINKS = s.fbLinks;
+        if (Array.isArray(s.slides)) HOME_SLIDES = s.slides;
+        if (s.seasons) SEASON_IMGS = s.seasons;
+        if (Array.isArray(s.regions)) REGIONS = s.regions;
+        SITE.logo = safeUrl(SITE.logo);
+        SITE.heroImage = safeUrl(SITE.heroImage);
+        SITE.aboutImage = safeUrl(SITE.aboutImage);
+        FB_LINKS.forEach(function (l) { l.url = safeUrl(l.url); });
+        TOURS.forEach(function (tour) {
+          tour.img = safeUrl(tour.img);
+          tour.gallery = (Array.isArray(tour.gallery) ? tour.gallery : []).map(safeUrl).filter(Boolean);
+          tour.type = tour.type || "private_day";
+          tour.priceVisibility = tour.priceVisibility || "starting";
+          tour.status = tour.status || "open";
+        });
+        TESTIMONIALS.forEach(function (item) { item.photo = safeUrl(item.photo || ""); });
+        HOME_SLIDES.forEach(function (sl) { sl.src = safeUrl(sl.src); });
+        Object.keys(SEASON_IMGS).forEach(function (k) { SEASON_IMGS[k] = safeUrl(SEASON_IMGS[k]); });
+      }
+      var SEASON_KEYS = [];
+      REGIONS.forEach(function (r) {
+        SEASONS.forEach(function (season) { SEASON_KEYS.push("season:" + r + ":" + season); });
+      });
+      var CONTENT_GROUPS = [
+        ["Header, menu & footer / Đầu trang, menu & chân trang",
+          ["tours", "about", "testimonials", "bookNowNav", "footerTagline", "regionsServed", "moreOnFacebook"]],
+        ["Home page / Trang chủ",
+          ["heroKicker", "heroTitle", "heroSub", "exploreTours", "bookNow", "homeSlideshowTitle", "homeSlideshowSub",
+           "viewPhoto", "prevPhoto", "nextPhoto"]],
+        ["Tours page / Trang danh sách tour",
+          ["allTours", "toursIntro", "byLocation", "bySeason", "filterRegion", "filterSeason", "allRegions", "allSeasons",
+           "noToursMatch", "viewTour", "photoCountLabel", "spring", "summer", "autumn", "winter"].concat(SEASON_KEYS)],
+        ["Group tour schedule & prices / Lịch tour nhóm & giá",
+          ["scheduleTitle", "scheduleSub", "scheduleEmpty", "departure", "maxGroup", "guests",
+           "statusOpen", "statusLimited", "statusFull", "statusWaitlist", "statusComingSoon",
+           "pricePerPerson", "pricePerGroup", "startingFrom", "priceOnRequest", "beforeTax", "afterTax", "cadNote",
+           "tourTypeGroup", "tourTypePrivateDay", "tourTypePrivateMultiday", "tourTypeCustom",
+           "priceGroupNote", "priceStartingNote", "priceQuoteNote"]],
+        ["Tour page / Trang chi tiết tour",
+          ["atAGlance", "duration", "groupSize", "pickup", "walkingLevel", "itinerary",
+           "included", "notIncluded", "goodToKnow", "albumTitle", "albumSub", "prevPhoto", "nextPhoto", "viewPhoto"]],
+        ["Book Now page & form / Trang đặt tour & biểu mẫu",
+          ["bookPageTitle", "bookIntro", "step1", "step2", "step3", "step4", "formTitle", "formIntro",
+           "fTour", "fTourCustom", "fDates", "fGuests", "fDuration", "fBudget", "fSpecial",
+           "fName", "fEmail", "fPhone", "fWhatsapp", "fMessenger", "fHeardFrom", "heardSelect",
+           "heardGoogle", "heardFacebook", "heardInstagram", "heardFriend", "heardGuest", "heardAgency", "heardOther",
+           "contactNote", "quoteSentTitle", "quoteSent", "backToTours",
+           "sendByEmail", "copyRequest", "copied", "sendViaFacebook", "emailSubject",
+           "reqTour", "reqDate", "reqGuests", "reqDuration", "reqBudget", "reqSpecial", "reqName", "reqEmail",
+           "reqPhone", "reqWhatsapp", "reqMessenger", "reqHeard"]],
+        ["About Us & contact / Về chúng tôi & liên hệ",
+          ["aboutTitle", "aboutBody1", "aboutBody2", "contactTitle", "contactSub", "yourName", "email", "yourMessage",
+           "sendMessage", "msgReadyTitle", "msgReady", "msgSubject"]],
+        ["Testimonials page / Trang cảm nhận khách hàng",
+          ["testimonialsTitle", "testimonialsSub", "testimonialsEmpty", "testimonialDemo"]],
+        ["Questions & policies page / Câu hỏi & chính sách",
+          ["faqTitle", "faq1Q", "faq1A", "faq2Q", "faq2A", "faq3Q", "faq3A", "faq4Q", "faq4A",
+           "policyTitle", "policyEmpty", "policyNote"]]
+      ];
+      function dictField(key, lng) {
+        var value = DICTS[lng][key] || "";
+        var attrs = 'data-dict-lang="' + lng + '" data-dict-key="' + esc(key) + '" aria-label="' + esc(key + " (" + lng.toUpperCase() + ")") + '"';
+        if (value.length > 70) return "<textarea rows=\"3\" " + attrs + ">" + esc(value) + "</textarea>";
+        return '<input type="text" ' + attrs + ' value="' + esc(value) + '">';
+      }
+      function adminText(label, attrs, value, full) {
+        return '<div class="' + (full ? "full" : "") + '"><label>' + esc(label) + '</label>' +
+          '<input type="text" aria-label="' + esc(label) + '" ' + attrs + ' value="' + esc(value) + '"></div>';
+      }
+      function adminArea(label, attrs, value, rows) {
+        return '<div class="full"><label>' + esc(label) + '</label>' +
+          '<textarea rows="' + (rows || 3) + '" aria-label="' + esc(label) + '" ' + attrs + ">" + esc(value) + "</textarea></div>";
+      }
+      /* Text & logo size controls — sliders with exact percentage
+         inputs, live preview and reset, matching the Space. */
+      function sizeValue(path) {
+        if (path.indexOf("pages.") === 0) return SIZES.pages[path.slice(6)];
+        return SIZES[path];
+      }
+      function setSizeValue(path, value) {
+        if (path.indexOf("pages.") === 0) SIZES.pages[path.slice(6)] = value;
+        else SIZES[path] = value;
+      }
+      function sizeRange(path) {
+        if (path.indexOf("pages.") === 0) return SIZE_RANGES.page;
+        return SIZE_RANGES[path];
+      }
+      function sizeControl(path, label, help) {
+        var range = sizeRange(path);
+        var value = sizeValue(path);
+        var id = "size-" + path.replace(".", "-");
+        return '<div class="size-control">' +
+          '<div class="size-control-head"><label for="' + id + '">' + esc(label) + "</label>" +
+            '<button type="button" class="size-reset-one" data-action="reset-size" data-size-path="' + esc(path) + '"' +
+              (value === 100 ? " hidden" : "") +
+              ' aria-label="' + esc(al("Đặt lại kích thước ", "Reset ") + label + al(" về 100%", " size to 100%")) + '">' +
+              esc(al("Đặt lại 100%", "Reset to 100%")) + "</button></div>" +
+          (help ? '<p class="size-help">' + esc(help) + "</p>" : "") +
+          '<div class="size-control-row">' +
+            '<span class="size-end" aria-hidden="true">' + esc(al("Nhỏ hơn", "Smaller")) + "</span>" +
+            '<input type="range" id="' + id + '" data-size-path="' + esc(path) + '" min="' + range[0] +
+              '" max="' + range[1] + '" step="5" value="' + value +
+              '" aria-label="' + esc(label + al(" — kích thước", " size")) + '">' +
+            '<span class="size-end" aria-hidden="true">' + esc(al("Lớn hơn", "Bigger")) + "</span>" +
+            '<span class="size-number"><input type="number" data-size-number="' + esc(path) +
+              '" min="' + range[0] + '" max="' + range[1] + '" step="5" value="' + value +
+              '" aria-label="' + esc(label + al(" — kích thước theo phần trăm", " size in percent")) + '">' +
+              '<span aria-hidden="true">%</span></span>' +
+          "</div></div>";
+      }
+      function sizeSectionHtml() {
+        var t = d();
+        var previewPages = [
+          ["home", al("Trang chủ", "Home page")],
+          ["headerFooter", al("Đầu & chân trang", "Header & footer")],
+          ["tours", al("Trang danh sách tour", "Tours page")],
+          ["tour", al("Trang chi tiết tour", "Tour page")],
+          ["book", al("Trang đặt tour", "Book Now page")],
+          ["about", al("Trang Về chúng tôi", "About Us page")],
+          ["testimonials", al("Trang cảm nhận khách hàng", "Testimonials page")],
+          ["faq", al("Trang Câu hỏi & chính sách", "Questions & policies page")]
+        ];
+        var previewOpts = previewPages.map(function (p) {
+          return '<option value="' + p[0] + '">' + esc(p[1]) + "</option>";
+        }).join("");
+        var heroNameText = DICTS[lang].heroKicker || SITE.name || "Linh Photo and Tours";
+        return '<details class="admin-group" open><summary>' +
+          esc(al("Kích thước chữ & logo", "Text & logo sizes")) + "</summary>" +
+          '<p style="color:var(--dim);max-width:44rem;margin:.6rem 0 0;">' + esc(al(
+            "Làm chữ hoặc logo lớn hơn hay nhỏ hơn. 100% là kích thước hiện tại — kéo thanh trượt hoặc nhập phần trăm, xem trước ngay bên dưới, rồi xuất file cài đặt để công bố. Phần Admin không thay đổi kích thước.",
+            "Make any text or the logo bigger or smaller. 100% is the current built-in size — drag a slider or type a percentage, watch the preview, then export settings to publish. The Admin pages themselves never change size.")) + "</p>" +
+          '<div class="field" style="max-width:22rem;margin-top:1rem;"><label for="size-preview-page">' +
+            esc(al("Xem trước theo trang", "Preview page")) + '</label>' +
+            '<select id="size-preview-page">' + previewOpts + "</select></div>" +
+          '<div class="size-preview" id="size-preview" style="--size-page-current:var(--size-page-home);" aria-label="' +
+            esc(al("Xem trước kích thước", "Size preview")) + '">' +
+            '<p class="size-preview-label">' + esc(al("Xem trước", "Preview")) + "</p>" +
+            '<div class="size-preview-brand">' +
+              (SITE.logo ? '<img class="size-preview-logo" src="' + esc(safeUrl(SITE.logo)) + '" alt="">' : "") +
+              '<span class="size-preview-site-name">' + siteNameHTML() + "</span></div>" +
+            '<p class="size-preview-hero-name">' + esc(heroNameText) + "</p>" +
+            '<p class="size-preview-heading">' + esc(t.homeSlideshowTitle) + "</p>" +
+            '<p class="size-preview-body">' + esc(t.heroSub) + "</p>" +
+            '<p class="size-preview-small"><span>' + esc(t.tours) + "</span><span>" + esc(t.about) +
+              "</span><span>" + esc(t.testimonials) + '</span><span class="preview-button">' +
+              esc(t.bookNow) + "</span></p>" +
+          "</div>" +
+
+          '<h3 class="size-group-title">' + esc(al("Mọi trang", "All pages")) + '</h3><div class="size-controls">' +
+            sizeControl("text", al("Toàn bộ chữ trên trang", "All page text"),
+              al("Mọi tiêu đề và nội dung trên mọi trang công khai, cùng lúc.",
+                 "Every header and content block on every public page, all together.")) +
+            sizeControl("headings", al("Tiêu đề", "Headings & titles"),
+              al("Tiêu đề trang, tiêu đề mục, tên tour và giá.",
+                 "Page titles, section headings, tour names and prices.")) +
+            sizeControl("body", al("Nội dung chính", "Body text"),
+              al("Đoạn văn, giới thiệu tour, hành trình và chữ trong biểu mẫu.",
+                 "Paragraphs, tour summaries, itinerary and form text.")) +
+            sizeControl("small", al("Chữ nhỏ — menu, nút & nhãn", "Small text — menu, buttons & labels"),
+              al("Liên kết menu, nút bấm, nhãn biểu mẫu, chú thích và ghi chú.",
+                 "Menu links, buttons, form labels, captions and notes.")) +
+          "</div>" +
+
+          '<h3 class="size-group-title">' + esc(al("Logo & tên trang web", "Logo & site name")) + '</h3><div class="size-controls">' +
+            sizeControl("logo", "Logo",
+              al("Logo đã tải lên ở đầu và chân trang. Tải logo ở mục “Tên trang web, logo & ảnh chính” bên dưới.",
+                 "The uploaded logo in the header and footer. Upload it under “Site name, logo & main photos” below.")) +
+            sizeControl("siteName", al("Tên trang web", "Site name text"),
+              al("Tên “Linh Photo and Tours” ở đầu và chân trang.",
+                 "The “Linh Photo and Tours” name in the header and footer.")) +
+            sizeControl("heroName", al("Tên ở đầu trang chủ", "Homepage hero name"),
+              al("Dòng chữ vàng “LINH PHOTO AND TOURS” phía trên tiêu đề trang chủ. Chỉnh riêng dòng này, lớn hơn hay nhỏ hơn, không đổi đầu hay chân trang. Nội dung dòng này ở mục Trang chủ bên dưới (“Hero name line”).",
+                 "The gold “LINH PHOTO AND TOURS” line above the homepage hero title. Adjust this line on its own, bigger or smaller, without changing the header or footer. Its wording is under Home page text below (“Hero name line”).")) +
+          "</div>" +
+
+          '<h3 class="size-group-title">' + esc(al("Từng trang riêng", "Each page separately")) + "</h3>" +
+          '<p style="color:var(--dim);margin:.2rem 0 0;">' + esc(al(
+            "Kích thước cộng thêm chỉ cho một trang, trên nền kích thước mọi trang ở trên. Để 100% nếu muốn trang giữ kích thước chung.",
+            "Optional extra size for one page only, on top of the all-pages sizes above. Leave at 100% to keep a page at the shared size.")) + '</p><div class="size-controls">' +
+            sizeControl("pages.headerFooter", al("Đầu & chân trang", "Header & footer"), "") +
+            sizeControl("pages.home", al("Trang chủ", "Home page"), "") +
+            sizeControl("pages.tours", al("Trang danh sách tour", "Tours page"), "") +
+            sizeControl("pages.tour", al("Trang chi tiết tour", "Tour page"), "") +
+            sizeControl("pages.book", al("Trang đặt tour", "Book Now page"), "") +
+            sizeControl("pages.about", al("Trang Về chúng tôi", "About Us page"), "") +
+            sizeControl("pages.testimonials", al("Trang cảm nhận khách hàng", "Testimonials page"), "") +
+            sizeControl("pages.faq", al("Trang Câu hỏi & chính sách", "Questions & policies page"), "") +
+          "</div>" +
+          '<p style="margin:1rem 0 0;"><button type="button" class="btn btn-outline btn-small" data-action="reset-sizes">' +
+            esc(al("Đặt lại mọi kích thước về 100%", "Reset all sizes to 100%")) + "</button></p>" +
+        "</details>";
+      }
+      /* Background colours — preset swatches, colour picker and hex
+         field with live preview, matching the Space. The original
+         black-green is the default for every visitor; the newer
+         colours are saved options admin can choose instead, the rest
+         of the palette adjusts to stay readable, and "back to
+         original black-green (default)" restores the original. On
+         this static copy the change previews in this tab and is
+         published by exporting settings. */
+      function bgPresetName(hex) {
+        for (var i = 0; i < BG_PRESETS.length; i++) {
+          if (BG_PRESETS[i][0] === hex) return al(BG_PRESETS[i][1], BG_PRESETS[i][2]);
+        }
+        return "";
+      }
+      function bgCurrentLabel() {
+        if (BACKGROUND.mode !== "custom") {
+          return al("Đang dùng màu đen xanh lá gốc (mặc định) " + ORIGINAL_BACKGROUND + " — cho mọi khách truy cập.",
+                    "Using the original black-green background (default) " + ORIGINAL_BACKGROUND + " — for every visitor.");
+        }
+        var name = bgPresetName(BACKGROUND.color);
+        var shown = name ? name + " (" + BACKGROUND.color + ")" : BACKGROUND.color;
+        return al("Màu nền tùy chọn: " + shown + " — áp dụng cho toàn bộ trang web, mọi khách truy cập. Màu đen xanh lá gốc vẫn là mặc định.",
+                  "Optional background: " + shown + " — applies to the whole site for every visitor. The original black-green stays the default.");
+      }
+      function backgroundSectionHtml() {
+        var t = d();
+        var effective = effectiveBackgroundHex();
+        var swatches = BG_PRESETS.map(function (preset) {
+          var hex = preset[0], name = al(preset[1], preset[2]);
+          var selected = BACKGROUND.color === hex;
+          return '<button type="button" class="bg-swatch" data-action="bg-preset" data-color="' + hex + '"' +
+            ' aria-pressed="' + (selected ? "true" : "false") + '"' +
+            ' aria-label="' + esc(al("Màu nền ", "Background colour ") + name + " " + hex) + '">' +
+            '<span class="bg-swatch-chip" style="background:' + hex + ";color:" + rgbHex(onColor(hexRgb(hex))) + ';">' +
+              (selected ? "✓" : "") + "</span>" +
+            '<span class="bg-swatch-name">' + esc(name) + "</span>" +
+            '<span class="bg-swatch-hex">' + hex + "</span></button>";
+        }).join("");
+        var previewTour = TOURS && TOURS.length ? TOURS[0] : null;
+        return '<details class="admin-group" open><summary>' +
+          esc(al("Màu nền trang web", "Background colours")) + "</summary>" +
+          '<p style="color:var(--dim);max-width:44rem;margin:.6rem 0 0;">' + esc(al(
+            "Màu nền của toàn bộ trang web — đầu trang, mọi trang và chân trang. Màu đen xanh lá gốc là mặc định cho mọi khách truy cập. Các màu mới bên dưới là lựa chọn lưu sẵn — quản trị có thể chọn một màu khác, hoặc quay lại màu đen xanh lá gốc (mặc định); chữ, thẻ và nút tự đổi màu để luôn dễ đọc, và bạn xem trước ngay bên dưới. Thay đổi áp dụng ngay trong tab này — xuất file cài đặt để công bố cho mọi khách.",
+            "The background colour of the whole website — header, every page and footer. The original black-green is the default for every visitor. The newer colours below are saved options — admin can choose a different one, or go back to the original black-green (default); text, cards and buttons adjust automatically to stay readable, with a live preview below. Changes apply in this tab — export settings to publish them for all visitors.")) + "</p>" +
+          '<p class="bg-current" id="bg-current">' + esc(bgCurrentLabel()) + "</p>" +
+          '<div class="bg-swatches">' + swatches + "</div>" +
+          '<div class="bg-custom-row">' +
+            '<div><label for="bg-picker">' + esc(al("Bảng chọn màu", "Colour picker")) + "</label>" +
+              '<input type="color" id="bg-picker" value="' + effective + '" aria-label="' +
+              esc(al("Chọn màu nền", "Pick a background colour")) + '"></div>' +
+            '<div><label for="bg-hex">' + esc(al("Mã hex", "Hex code")) + "</label>" +
+              '<input type="text" class="bg-hex" id="bg-hex" value="' + effective + '" placeholder="#0f2340"' +
+              ' autocomplete="off" spellcheck="false" aria-label="' +
+              esc(al("Mã hex màu nền, ví dụ #0f2340", "Background hex code, for example #0f2340")) + '"></div>' +
+          "</div>" +
+          '<div class="bg-preview" aria-label="' + esc(al("Xem trước màu nền", "Background colour preview")) + '">' +
+            '<p class="bg-preview-label">' + esc(al("Xem trước", "Preview")) + "</p>" +
+            '<p class="bg-preview-heading">' + esc(t.homeSlideshowTitle) + "</p>" +
+            '<p class="bg-preview-body">' + esc(t.heroSub) + "</p>" +
+            '<div class="bg-preview-card"><p class="meta">' +
+              esc(previewTour ? previewTour.region : t.tours) + "</p>" +
+              '<p class="font-display" style="font-weight:600;font-size:1.25rem;margin-top:.25rem;">' +
+              esc(previewTour ? previewTour.name : t.allTours) + "</p>" +
+              '<p class="price">' + esc(t.priceOnRequest) + " · " + esc(t.cadNote) + "</p></div>" +
+            '<p class="bg-preview-actions"><span class="btn btn-gold">' + esc(t.bookNow) + "</span>" +
+              '<span class="btn btn-accent">' + esc(t.exploreTours) + "</span>" +
+              '<span class="accent-c" style="align-self:center;text-decoration:underline;text-underline-offset:4px;">' +
+              esc(t.about) + "</span></p>" +
+          "</div>" +
+          '<p class="bg-back-row"><button type="button" class="btn btn-outline btn-small" data-action="bg-default" id="bg-back"' +
+            (BACKGROUND.mode === "custom" ? "" : " disabled") + ">" +
+            esc(al("Quay lại màu đen xanh lá gốc (mặc định)", "Back to original black-green (default)")) + "</button></p>" +
+        "</details>";
+      }
+      function contentKeyLabel(key) {
+        if (key.indexOf("season:") === 0) {
+          var parts = key.split(":");
+          return al("Dòng mùa — ", "Season line — ") + parts[1] + " · " + parts[2];
+        }
+        if (key === "heroKicker") {
+          return al("Hero name line — dòng “Linh Photo and Tours” phía trên tiêu đề trang chủ",
+                    "Hero name line — “Linh Photo and Tours” above the homepage title");
+        }
+        return key;
+      }
+      function viewAdmin() {
+        var seen = {};
+        var contentHtml = CONTENT_GROUPS.map(function (group) {
+          var rows = group[1].filter(function (k) { return k in DICTS.en || k in DICTS.vi; }).map(function (key) {
+            seen[key] = true;
+            var search = (key + " " + contentKeyLabel(key) + " " + (DICTS.vi[key] || "") + " " + (DICTS.en[key] || "")).toLowerCase();
+            return '<div class="admin-row" data-search="' + esc(search) + '"><div class="k">' + esc(contentKeyLabel(key)) + "</div>" +
+              "<div><label>VI</label>" + dictField(key, "vi") + "</div>" +
+              "<div><label>EN</label>" + dictField(key, "en") + "</div></div>";
+          }).join("");
+          return "<h3 style=\"font-family:var(--font-display);font-size:1.3rem;margin:1.2rem 0 .2rem;\">" + esc(group[0]) + "</h3>" + rows;
+        }).join("");
+        var leftover = Object.keys(DICTS.en).filter(function (k) { return !seen[k]; });
+        if (leftover.length) {
+          contentHtml += "<h3 style=\"font-family:var(--font-display);font-size:1.3rem;margin:1.2rem 0 .2rem;\">Other / Khác</h3>" +
+            leftover.map(function (key) {
+              var search = (key + " " + contentKeyLabel(key) + " " + (DICTS.vi[key] || "") + " " + (DICTS.en[key] || "")).toLowerCase();
+              return '<div class="admin-row" data-search="' + esc(search) + '"><div class="k">' + esc(contentKeyLabel(key)) + "</div>" +
+                "<div><label>VI</label>" + dictField(key, "vi") + "</div>" +
+                "<div><label>EN</label>" + dictField(key, "en") + "</div></div>";
+            }).join("");
+        }
+        var fbHtml = FB_LINKS.map(function (link, i) {
+          return '<div class="admin-sub"><div class="admin-grid">' +
+            adminText(al("Nhãn hiển thị (để trống = mặc định)", "Display label (blank = default)"),
+              'data-fb="' + i + '" data-field="label"', link.label) +
+            adminText("Facebook URL", 'data-fb="' + i + '" data-field="url"', link.url) +
+            '</div><p style="margin:.6rem 0 0;"><button type="button" class="btn btn-outline btn-small" data-action="remove-fb" data-index="' + i + '">' +
+            esc(al("Xóa liên kết này", "Remove this link")) + "</button></p></div>";
+        }).join("");
+        var testiHtml = TESTIMONIALS.map(function (item, i) {
+          return '<div class="admin-sub"><div class="admin-grid">' +
+            adminText(al("Tên khách", "Guest name"), 'data-testi="' + i + '" data-field="name"', item.name) +
+            adminText(al("Tour / chi tiết (tiếng Việt)", "Tour / detail (Vietnamese)"), 'data-testi="' + i + '" data-field="detailVi"', item.detailVi || item.detail || "") +
+            adminText(al("Tour / chi tiết (tiếng Anh)", "Tour / detail (English)"), 'data-testi="' + i + '" data-field="detailEn"', item.detailEn || item.detail || "") +
+            '<div><label>' + esc(al("Số sao", "Star rating")) + '</label><select data-testi="' + i + '" data-field="rating">' +
+              [5, 4, 3, 2, 1].map(function (n) {
+                return '<option value="' + n + '"' + (Number(item.rating == null ? 5 : item.rating) === n ? " selected" : "") + ">" + n + " ★</option>";
+              }).join("") + "</select></div>" +
+            '<div><label>' + esc(al("Loại", "Kind")) + '</label><select data-testi="' + i + '" data-field="demo">' +
+              '<option value="demo"' + (item.demo ? " selected" : "") + ">" + esc(al("Mẫu demo", "Demo example")) + "</option>" +
+              '<option value="real"' + (!item.demo ? " selected" : "") + ">" + esc(al("Khách thật", "Real guest")) + "</option></select></div>" +
+            adminText(al("Ảnh khách (đường dẫn/URL, để trống = chữ cái đầu)", "Guest photo (path/URL, blank = initial)"),
+              'data-testi="' + i + '" data-field="photo"', item.photo || "", true) +
+            '<div class="full"><label style="display:inline;font-weight:600;">' +
+              esc(al("Hoặc tải ảnh khách lên: ", "Or upload a guest photo: ")) +
+              '<input type="file" accept="image/*" data-testi-upload="' + i + '"></label>' +
+              (item.photo ? '<img class="admin-thumb" src="' + esc(safeUrl(item.photo)) + '" alt="">' : "") + "</div>" +
+            adminArea(al("Cảm nhận (tiếng Việt)", "Quote (Vietnamese)"), 'data-testi="' + i + '" data-field="vi"', item.vi, 3) +
+            adminArea(al("Cảm nhận (tiếng Anh)", "Quote (English)"), 'data-testi="' + i + '" data-field="en"', item.en, 3) +
+            '</div><p style="margin:.6rem 0 0;"><button type="button" class="btn btn-outline btn-small" data-action="remove-testi" data-index="' + i + '">' +
+            esc(al("Xóa cảm nhận này", "Remove this testimonial")) + "</button></p></div>";
+        }).join("");
+        var toursHtml = TOURS.map(function (tour, i) {
+          var a = function (field, kind) { return 'data-tour="' + i + '" data-field="' + field + '"' + (kind ? ' data-kind="' + kind + '"' : ""); };
+          var thumbs = (tour.gallery || []).map(function (src) {
+            return '<img src="' + esc(src) + '" alt="" loading="lazy">';
+          }).join("");
+          return '<details class="admin-group"><summary>' + esc(tour.name) + '</summary><div class="admin-grid">' +
+            adminText(al("Tên tour", "Tour name"), a("name"), tour.name) +
+            adminText(al("Địa điểm (Region)", "Region"), a("region"), tour.region) +
+            adminText(al("Mùa (cách nhau dấu phẩy: Spring, Summer, Autumn, Winter)", "Seasons (comma-separated)"),
+              a("seasons", "seasons"), (tour.seasons || []).join(", ")) +
+            adminText(al("Thời lượng", "Duration"), a("duration"), tour.duration) +
+            adminText(al("Quy mô nhóm", "Group size"), a("groupSize"), tour.groupSize) +
+            adminText(al("Điểm đón", "Pickup"), a("pickup"), tour.pickup) +
+            adminText(al("Mức đi bộ", "Walking level"), a("walking"), tour.walking) +
+            '<div><label>' + esc(al("Loại tour", "Tour type")) + '</label><select ' + a("type") + ">" +
+              [["private_day", al("Tour riêng trong ngày", "Private day tour")],
+               ["group", al("Tour nhóm (ghép đoàn)", "Group tour (join-in)")],
+               ["private_multiday", al("Tour riêng nhiều ngày", "Multi-day private tour")],
+               ["custom", al("Tour thiết kế riêng", "Custom-designed tour")]].map(function (o) {
+                return '<option value="' + o[0] + '"' + ((tour.type || "private_day") === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>";
+              }).join("") + "</select></div>" +
+            '<div><label>' + esc(al("Hiển thị giá", "Price display")) + '</label><select ' + a("priceVisibility") + ">" +
+              [["starting", al("Giá khởi điểm", "Starting price")],
+               ["public", al("Giá theo người công khai", "Public per-person price")],
+               ["quote", al("Báo giá theo yêu cầu", "Price on request")]].map(function (o) {
+                return '<option value="' + o[0] + '"' + ((tour.priceVisibility || "starting") === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>";
+              }).join("") + "</select></div>" +
+            '<div><label>' + esc(al("Trạng thái (tour nhóm)", "Status (group tours)")) + '</label><select ' + a("status") + ">" +
+              [["open", al("Đang mở đặt tour", "Open for Booking")],
+               ["limited", al("Sắp hết chỗ", "Limited Availability")],
+               ["full", al("Đã đầy", "Fully Booked")],
+               ["waitlist", al("Danh sách chờ", "Waitlist")],
+               ["coming_soon", al("Sắp mở", "Coming Soon")]].map(function (o) {
+                return '<option value="' + o[0] + '"' + ((tour.status || "open") === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>";
+              }).join("") + "</select></div>" +
+            adminText(al("Ngày khởi hành (tour nhóm)", "Departure date (group tours)"), a("departure"), tour.departure || "") +
+            adminText(al("Số khách tối đa (tour nhóm)", "Maximum group size (group tours)"), a("maxGroup", "maxgroup"), tour.maxGroup == null ? "" : tour.maxGroup) +
+            adminText(al("Giá theo nhóm (CAD)", "Price per group (CAD)"), a("priceGroup", "num"), tour.priceGroup) +
+            adminText(al("Giá theo người (CAD)", "Price per person (CAD)"), a("pricePerson", "num"), tour.pricePerson) +
+            '<div><label>' + esc(al("Thuế", "Tax")) + '</label><select ' + a("tax") + ">" +
+              '<option value="before"' + (tour.tax !== "after" ? " selected" : "") + ">" + esc(al("Chưa gồm thuế", "Before tax")) + "</option>" +
+              '<option value="after"' + (tour.tax === "after" ? " selected" : "") + ">" + esc(al("Đã gồm thuế", "Tax included")) + "</option></select></div>" +
+            adminArea(al("Giới thiệu tour", "Tour summary"), a("summary"), tour.summary, 3) +
+            adminArea(al("Điều cần biết", "Good to know"), a("goodToKnow"), tour.goodToKnow, 3) +
+            adminArea(al("Hành trình (mỗi dòng: Điểm dừng | Chi tiết)", "Itinerary (one per line: Stop | Detail)"),
+              a("itinerary", "itin"),
+              (tour.itinerary || []).map(function (s) { return s.stop + " | " + s.detail; }).join("\n"), 5) +
+            adminArea(al("Bao gồm (mỗi dòng một mục)", "Included (one per line)"), a("included", "list"), (tour.included || []).join("\n"), 4) +
+            adminArea(al("Không bao gồm (mỗi dòng một mục)", "Not included (one per line)"), a("notIncluded", "list"), (tour.notIncluded || []).join("\n"), 4) +
+            adminText(al("Ảnh bìa (đường dẫn hoặc URL)", "Cover photo (path or URL)"), a("img"), tour.img, true) +
+            '<div class="full"><label>' + esc(al("Ảnh album (mỗi dòng một đường dẫn/URL; ảnh bìa hiện đầu tiên)", "Album pictures (one path/URL per line; the cover photo shows first)")) + "</label>" +
+              '<div class="admin-tour-imgs">' + thumbs + "</div>" +
+              '<textarea rows="5" ' + a("gallery", "list") + ">" + esc((tour.gallery || []).join("\n")) + "</textarea>" +
+              '<p style="margin:.6rem 0 0;"><label style="display:inline;font-weight:600;">' +
+              esc(al("Hoặc tải ảnh lên: ", "Or upload pictures: ")) +
+              '<input type="file" accept="image/*" multiple data-tour-upload="' + i + '"></label></p></div>' +
+          "</div></details>";
+        }).join("");
+        var slidesText = HOME_SLIDES.map(function (sl) { return sl.src + " | " + sl.vi + " | " + sl.en; }).join("\n");
+        var seasonHtml = SEASONS.map(function (s) {
+          return adminText(al("Ảnh mùa ", "Season photo: ") + s, 'data-season="' + s + '"', SEASON_IMGS[s] || "");
+        }).join("");
+        return '<div class="wrap" id="admin-root">' +
+          '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
+          '<div class="admin-note"><p style="margin:0;">' + esc(al(
+            "Mọi tiêu đề, nội dung, màu nền, kích thước chữ & logo, logo, ảnh, liên kết Facebook và cảm nhận khách hàng đều sửa được tại đây — không có gì cố định. Đây là bản tĩnh công khai: thay đổi áp dụng ngay trong tab này để xem trước; bấm “Xuất file cài đặt” để lưu file (kèm logo/ảnh đã tải lên) và gửi file đó để công bố cho mọi khách truy cập. “Nhập file cài đặt” nạp lại một file đã xuất.",
+            "Every header, text, background colour, text & logo size, logo, photo, Facebook link and testimonial is edited here — nothing is fixed. This is the static public copy: changes apply live in this tab for preview; use “Export settings” to save one file (uploaded logo/photos included) and send that file to publish for all visitors. “Import settings” loads an exported file back in.")) + "</p></div>" +
+          '<div class="admin-actions">' +
+            '<button type="button" class="btn btn-gold" data-action="export">' + esc(al("Xuất file cài đặt", "Export settings")) + "</button>" +
+            '<button type="button" class="btn btn-outline" data-action="import">' + esc(al("Nhập file cài đặt", "Import settings")) + "</button>" +
+            '<input type="file" accept="application/json,.json" id="admin-import-file" hidden>' +
+            '<button type="button" class="btn btn-outline" data-action="copy">' + esc(al("Sao chép cài đặt", "Copy settings")) + "</button>" +
+            '<button type="button" class="btn btn-outline" data-action="reset" id="admin-reset">' + esc(al("Đặt lại mặc định", "Reset to defaults")) + "</button>" +
+            '<span class="admin-status" id="admin-status">' + esc(adminStatusMsg) + "</span>" +
+          "</div>" +
+
+          backgroundSectionHtml() +
+
+          sizeSectionHtml() +
+
+          '<details class="admin-group" open><summary>' + esc(al("Tên trang web, logo & ảnh chính", "Site name, logo & main photos")) + '</summary><div class="admin-grid">' +
+            adminText(al("Tên trang web (Linh Photo & Tour)", "Site name (Linh Photo & Tour)"), 'data-site="name"', SITE.name) +
+            '<div><label>' + esc(al("Logo (tải lên)", "Logo (upload)")) + '</label>' +
+              '<input type="file" accept="image/*" id="admin-logo-file" aria-label="' + esc(al("Logo (tải lên)", "Logo (upload)")) + '">' +
+              (SITE.logo ? '<img class="admin-thumb" src="' + esc(safeUrl(SITE.logo)) + '" alt="">' +
+                '<p style="margin:.4rem 0 0;"><button type="button" class="btn btn-outline btn-small" data-action="remove-logo">' +
+                esc(al("Xóa logo", "Remove logo")) + "</button></p>" : "") +
+            "</div>" +
+            adminText(al("Ảnh nền trang chủ (đường dẫn/URL)", "Homepage background photo (path/URL)"), 'data-site="heroImage"', SITE.heroImage) +
+            adminText(al("Ảnh trang Về chúng tôi (đường dẫn/URL)", "About page photo (path/URL)"), 'data-site="aboutImage"', SITE.aboutImage) +
+            adminArea(al("Chính sách hủy & hoàn tiền (để trống = văn bản mặc định)", "Cancellation & refund policy (blank = default text)"),
+              'data-site="policy"', SITE.policy || "", 4) +
+            adminText(al("Địa điểm lọc tour (cách nhau dấu phẩy)", "Tour filter regions (comma-separated)"), "data-regions", REGIONS.join(", "), true) +
+            seasonHtml +
+            adminArea(al("Ảnh trình chiếu trang chủ (mỗi dòng: đường dẫn | chú thích VI | chú thích EN)",
+                         "Homepage slideshow photos (one per line: path | VI caption | EN caption)"),
+              "data-slides", slidesText, 8) +
+          "</div></details>" +
+
+          '<details class="admin-group"><summary>Facebook</summary>' + fbHtml +
+            '<p style="margin:1rem 0 0;"><button type="button" class="btn btn-green btn-small" data-action="add-fb">' +
+            esc(al("Thêm liên kết Facebook", "Add a Facebook link")) + "</button></p></details>" +
+
+          '<details class="admin-group"><summary>' + esc(al("Cảm nhận khách hàng", "Testimonials")) + "</summary>" + testiHtml +
+            '<p style="margin:1rem 0 0;"><button type="button" class="btn btn-green btn-small" data-action="add-testi">' +
+            esc(al("Thêm cảm nhận", "Add a testimonial")) + "</button></p></details>" +
+
+          '<details class="admin-group"><summary>' + esc(al("Nội dung mọi trang (tiêu đề & chữ, VI/EN)", "All page content (headers & text, VI/EN)")) + "</summary>" +
+            '<div class="field" style="margin:.6rem 0 0;"><label for="admin-search">' + esc(al("Tìm nội dung", "Search content")) + "</label>" +
+            '<input type="text" id="admin-search" placeholder="' + esc(al("Gõ để lọc…", "Type to filter…")) + '"></div>' +
+            contentHtml + "</details>" +
+
+          '<details class="admin-group"><summary>' + esc(al("Tour & ảnh minh họa", "Tours & example pictures")) + "</summary>" + toursHtml + "</details>" +
+        "</div>";
+      }
+      function wireAdmin() {
+        var root = document.getElementById("admin-root");
+        if (!root) return;
+        function status(msg) {
+          adminStatusMsg = msg;
+          var el = document.getElementById("admin-status");
+          if (el) el.textContent = msg;
+        }
+        function rerender() {
+          var y = window.scrollY;
+          render();
+          window.scrollTo(0, y);
+        }
+        function lines(value) {
+          return value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean);
+        }
+        function syncSize(path) {
+          var value = sizeValue(path);
+          root.querySelectorAll('input[data-size-path="' + path + '"], input[data-size-number="' + path + '"]')
+            .forEach(function (input) { input.value = value; });
+          root.querySelectorAll('button[data-action="reset-size"][data-size-path="' + path + '"]')
+            .forEach(function (button) { button.hidden = value === 100; });
+        }
+        function syncAllSizes() {
+          root.querySelectorAll("input[data-size-path]").forEach(function (input) {
+            syncSize(input.getAttribute("data-size-path"));
+          });
+        }
+        function syncBackground(except) {
+          var effective = effectiveBackgroundHex();
+          root.querySelectorAll('button[data-action="bg-preset"]').forEach(function (button) {
+            var selected = BACKGROUND.color ===
+              button.getAttribute("data-color");
+            button.setAttribute("aria-pressed", selected ? "true" : "false");
+            var chip = button.querySelector(".bg-swatch-chip");
+            if (chip) chip.textContent = selected ? "✓" : "";
+          });
+          var picker = document.getElementById("bg-picker");
+          if (picker && picker !== except) picker.value = effective;
+          var hex = document.getElementById("bg-hex");
+          if (hex && hex !== except) hex.value = effective;
+          var current = document.getElementById("bg-current");
+          if (current) current.textContent = bgCurrentLabel();
+          var back = document.getElementById("bg-back");
+          if (back) back.disabled = BACKGROUND.mode !== "custom";
+        }
+        function chooseBackground(color, except) {
+          /* No colour, or the original colour itself, means the
+             original black-green default; anything else is a saved
+             option admin chose instead. */
+          var picked = color ? normalizeHex(color) : "";
+          BACKGROUND = picked && picked !== ORIGINAL_BACKGROUND
+            ? { mode: "custom", color: picked }
+            : { mode: "default", color: ORIGINAL_BACKGROUND };
+          applyBackground();
+          syncBackground(except);
+          status(BACKGROUND.mode === "custom"
+            ? al("Màu nền tùy chọn đã cập nhật trong tab này — xuất file cài đặt để công bố.",
+                 "Optional background updated in this tab — export settings to publish it.")
+            : al("Đang dùng màu đen xanh lá gốc (mặc định) trong tab này — xuất file cài đặt để công bố.",
+                 "Using the original black-green (default) in this tab — export settings to publish."));
+        }
+        function onField(e) {
+          var el = e.target, ds = el.dataset || {};
+          if (el.id === "admin-search") {
+            var q = el.value.trim().toLowerCase();
+            root.querySelectorAll(".admin-row").forEach(function (row) {
+              row.style.display = !q || row.getAttribute("data-search").indexOf(q) >= 0 ? "" : "none";
+            });
+            return;
+          }
+          if (el.id === "size-preview-page") {
+            var preview = document.getElementById("size-preview");
+            var vars = {
+              headerFooter: "var(--size-page-header-footer)", home: "var(--size-page-home)",
+              tours: "var(--size-page-tours)", tour: "var(--size-page-tour)",
+              book: "var(--size-page-book)", about: "var(--size-page-about)",
+              testimonials: "var(--size-page-testimonials)",
+              faq: "var(--size-page-faq)"
+            };
+            if (preview) preview.style.setProperty("--size-page-current", vars[el.value] || vars.home);
+            return;
+          }
+          if (el.id === "bg-picker") {
+            var picked = normalizeHex(el.value);
+            if (picked) chooseBackground(picked, el);
+            return;
+          }
+          if (el.id === "bg-hex") {
+            var rawHex = el.value.trim();
+            /* Apply as soon as a full six-digit code is typed; a
+               three-digit code applies when the field is left, so
+               typing #0f2340 does not flash #00ff22 on the way. */
+            if (/^#?[0-9a-fA-F]{6}$/.test(rawHex)) {
+              chooseBackground(normalizeHex(rawHex), el);
+            } else if (e.type === "change") {
+              var shortHex = normalizeHex(rawHex);
+              if (shortHex) { chooseBackground(shortHex, el); el.value = shortHex; }
+              else {
+                el.value = effectiveBackgroundHex();
+                status(al("Mã hex chưa đúng — ví dụ #0f2340.",
+                          "That hex code is not valid — for example #0f2340."));
+              }
+            }
+            return;
+          }
+          if (ds.sizePath || ds.sizeNumber) {
+            var path = ds.sizePath || ds.sizeNumber;
+            var raw = Number(el.value);
+            if (!isFinite(raw) || el.value === "") {
+              if (e.type === "change") syncSize(path);
+              return;
+            }
+            var range = sizeRange(path);
+            var value = e.type === "change"
+              ? Math.min(range[1], Math.max(range[0], Math.round(raw / 5) * 5))
+              : clampSize(raw, range);
+            setSizeValue(path, value);
+            applySizes();
+            /* Keep the paired slider/number in sync without stealing
+               focus from the control being used. */
+            root.querySelectorAll('input[data-size-path="' + path + '"], input[data-size-number="' + path + '"]')
+              .forEach(function (input) { if (input !== el) input.value = value; });
+            if (e.type === "change") {
+              el.value = value;
+              status(al("Kích thước đã cập nhật trong tab này — xuất file cài đặt để công bố.",
+                        "Sizes updated in this tab — export settings to publish them."));
+            }
+            root.querySelectorAll('button[data-action="reset-size"][data-size-path="' + path + '"]')
+              .forEach(function (button) { button.hidden = value === 100; });
+            return;
+          }
+          if (ds.dictKey) { DICTS[ds.dictLang][ds.dictKey] = el.value; applyChrome(); return; }
+          if (ds.site) { SITE[ds.site] = el.value; applyChrome(); return; }
+          if (ds.fb != null) { FB_LINKS[Number(ds.fb)][ds.field] = el.value; applyChrome(); return; }
+          if (ds.testi != null) {
+            var item = TESTIMONIALS[Number(ds.testi)];
+            if (ds.field === "demo") item.demo = el.value === "demo";
+            else if (ds.field === "rating") item.rating = Number(el.value) || 5;
+            else item[ds.field] = el.value;
+            return;
+          }
+          if (ds.tour != null) {
+            var tour = TOURS[Number(ds.tour)];
+            if (ds.kind === "num") tour[ds.field] = Number(el.value) || 0;
+            else if (ds.kind === "maxgroup") tour.maxGroup = el.value.trim() === "" ? null : Number(el.value) || null;
+            else if (ds.kind === "list") tour[ds.field] = lines(el.value);
+            else if (ds.kind === "seasons") tour.seasons = el.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+            else if (ds.kind === "itin") tour.itinerary = lines(el.value).map(function (line) {
+              var parts = line.split("|");
+              return { stop: (parts[0] || "").trim(), detail: parts.slice(1).join("|").trim() };
+            });
+            else tour[ds.field] = el.value;
+            return;
+          }
+          if (ds.season) { SEASON_IMGS[ds.season] = el.value; return; }
+          if ("regions" in ds) { REGIONS = el.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean); return; }
+          if ("slides" in ds) {
+            HOME_SLIDES = lines(el.value).map(function (line) {
+              var parts = line.split("|").map(function (x) { return x.trim(); });
+              return { src: parts[0] || "", vi: parts[1] || "", en: parts[2] || parts[1] || "" };
+            }).filter(function (sl) { return sl.src; });
+          }
+        }
+        root.addEventListener("input", onField);
+        root.addEventListener("change", function (e) {
+          var el = e.target;
+          if (el.id === "admin-logo-file" && el.files && el.files[0]) {
+            var reader = new FileReader();
+            reader.onload = function () {
+              SITE.logo = String(reader.result);
+              applyChrome();
+              status(al("Logo đã cập nhật trong tab này — xuất file cài đặt để công bố.",
+                        "Logo updated in this tab — export settings to publish it."));
+              rerender();
+            };
+            reader.readAsDataURL(el.files[0]);
+            return;
+          }
+          if (el.dataset && el.dataset.testiUpload != null && el.files && el.files[0]) {
+            var testiItem = TESTIMONIALS[Number(el.dataset.testiUpload)];
+            var tr = new FileReader();
+            tr.onload = function () {
+              testiItem.photo = String(tr.result);
+              status(al("Ảnh đã cập nhật trong tab này — xuất file cài đặt để công bố.",
+                        "Photo updated in this tab — export settings to publish it."));
+              rerender();
+            };
+            tr.readAsDataURL(el.files[0]);
+            return;
+          }
+          if (el.dataset && el.dataset.tourUpload != null && el.files && el.files.length) {
+            var tour = TOURS[Number(el.dataset.tourUpload)];
+            var pending = el.files.length;
+            Array.prototype.forEach.call(el.files, function (file) {
+              var r = new FileReader();
+              r.onload = function () {
+                tour.gallery.push(String(r.result));
+                pending -= 1;
+                if (!pending) {
+                  status(al("Ảnh đã thêm trong tab này — xuất file cài đặt để công bố.",
+                            "Pictures added in this tab — export settings to publish them."));
+                  rerender();
+                }
+              };
+              r.readAsDataURL(file);
+            });
+            return;
+          }
+          if (el.id === "admin-import-file" && el.files && el.files[0]) {
+            var fr = new FileReader();
+            fr.onload = function () {
+              try {
+                applySettings(JSON.parse(String(fr.result)));
+                applyChrome();
+                status(al("Đã nhập file cài đặt.", "Settings imported."));
+                rerender();
+              } catch (err) {
+                status(al("File cài đặt không hợp lệ.", "That settings file is not valid."));
+              }
+            };
+            fr.readAsText(el.files[0]);
+            return;
+          }
+          onField(e);
+        });
+        root.addEventListener("click", function (e) {
+          var btn = e.target.closest ? e.target.closest("[data-action]") : null;
+          if (!btn) return;
+          var action = btn.getAttribute("data-action");
+          var index = Number(btn.getAttribute("data-index"));
+          if (action === "export") {
+            var blob = new Blob([JSON.stringify(exportSettings(), null, 2)], { type: "application/json" });
+            var a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "linh-photo-and-tours-settings.json";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+            status(al("Đã xuất file cài đặt — gửi file này để công bố cho mọi khách.",
+                      "Settings exported — send this file to publish for all visitors."));
+          } else if (action === "import") {
+            document.getElementById("admin-import-file").click();
+          } else if (action === "copy") {
+            var text = JSON.stringify(exportSettings(), null, 2);
+            function done() { status(al("Đã sao chép cài đặt.", "Settings copied.")); }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done, function () { status(al("Không sao chép được — hãy xuất file.", "Copy failed — export the file instead.")); });
+            } else {
+              var ta = document.createElement("textarea");
+              ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+              document.body.appendChild(ta); ta.select();
+              try { document.execCommand("copy"); done(); } catch (err) { status(al("Không sao chép được — hãy xuất file.", "Copy failed — export the file instead.")); }
+              document.body.removeChild(ta);
+            }
+          } else if (action === "reset") {
+            if (!resetArmed) {
+              resetArmed = true;
+              btn.textContent = al("Bấm lần nữa để đặt lại", "Click again to reset");
+              status(al("Đặt lại sẽ bỏ mọi thay đổi trong tab này.", "Reset discards every change in this tab."));
+              return;
+            }
+            resetArmed = false;
+            applySettings(JSON.parse(DEFAULT_SETTINGS));
+            applyChrome();
+            status(al("Đã đặt lại mặc định.", "Reset to defaults."));
+            rerender();
+          } else if (action === "reset-size") {
+            var sizePath = btn.getAttribute("data-size-path");
+            setSizeValue(sizePath, 100);
+            applySizes();
+            syncSize(sizePath);
+            status(al("Kích thước đã đặt lại 100% trong tab này — xuất file cài đặt để công bố.",
+                      "Size reset to 100% in this tab — export settings to publish it."));
+          } else if (action === "reset-sizes") {
+            SIZES = JSON.parse(JSON.stringify(DEFAULT_SIZES));
+            applySizes();
+            syncAllSizes();
+            status(al("Mọi kích thước đã đặt lại 100% trong tab này — xuất file cài đặt để công bố.",
+                      "All sizes reset to 100% in this tab — export settings to publish them."));
+          } else if (action === "bg-preset") {
+            chooseBackground(btn.getAttribute("data-color"));
+          } else if (action === "bg-default") {
+            chooseBackground("");
+          } else if (action === "add-fb") {
+            FB_LINKS.push({ label: "", url: "" }); applyChrome(); rerender();
+          } else if (action === "remove-fb") {
+            FB_LINKS.splice(index, 1); applyChrome(); rerender();
+          } else if (action === "add-testi") {
+            TESTIMONIALS.push({ name: "", detailVi: "", detailEn: "", demo: false, rating: 5, photo: "", vi: "", en: "" }); rerender();
+          } else if (action === "remove-testi") {
+            TESTIMONIALS.splice(index, 1); rerender();
+          } else if (action === "remove-logo") {
+            SITE.logo = ""; applyChrome(); rerender();
+          }
+        });
+      }
+
+      /* ---------- Router ----------
+         Same routes as the Space: #/ home, #/all-tours tours,
+         #/tour/<slug>, #/book, #/about, #/testimonials, #/faq —
+         plus #/admin for this static copy's editor. Old links land
+         where the Space sends them. */
+      function render() {
+        stopAlbum();
+        closeMenu();
+        var raw = location.hash.replace(/^#\/?/, "");
+        var parts = raw.split("?");
+        var seg = (parts[0] || "").split("/").filter(Boolean);
+        var params = new URLSearchParams(parts[1] || "");
+        var head = seg[0] || "";
+        var html, wire = null, tour = null;
+        if (head === "" || head === "tours" || head === "photo" || head === "gallery") {
+          currentPageKey = "home"; html = viewHome(); wire = wireHome;
+        } else if (head === "all-tours" || head === "seasons") {
+          currentPageKey = "tours"; html = viewTours(); wire = wireTours;
+        } else if (head === "tour" && seg[1] && (tour = tourBySlug(seg[1]))) {
+          currentPageKey = "tour"; html = viewTour(tour);
+        } else if (head === "tour") {
+          currentPageKey = "tour";
+          html = '<div class="wrap wrap-3 not-found"><a class="tx-base" href="#/all-tours">' +
+            esc(d().backToTours) + "</a></div>";
+        } else if (head === "book" || head === "qualify" || head === "how") {
+          currentPageKey = "book"; html = viewBook(params); wire = wireBook;
+        } else if (head === "about") {
+          currentPageKey = "about"; html = viewAbout(); wire = wireContact;
+        } else if (head === "testimonials") {
+          currentPageKey = "testimonials"; html = viewTestimonials();
+        } else if (head === "faq") {
+          currentPageKey = "faq"; html = viewFaq();
+        } else if (head === "admin") {
+          currentPageKey = "admin"; html = viewAdmin(); wire = wireAdmin;
+        } else {
+          currentPageKey = "home"; html = viewHome(); wire = wireHome;
+        }
+        applySizes();
+        app.innerHTML = html;
+        if (wire) wire();
+        if (tour) wireTour(tour);
+        window.scrollTo(0, 0);
+      }
+      window.addEventListener("hashchange", render);
+      DEFAULT_SETTINGS = JSON.stringify(exportSettings());
+      applyChrome();
+      render();
+    </script>
+  </body>
+</html>
