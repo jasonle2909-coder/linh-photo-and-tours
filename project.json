@@ -1,0 +1,8 @@
+{
+  "type": "website",
+  "test_cmd": [
+    "python",
+    "check_site.py"
+  ],
+  "_note": "Part 2 blocked on source acquisition (see _source/SOURCE-NOTES.md). check_site.py to be added once index.html + assets exist."
+}
