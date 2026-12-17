@@ -5,11 +5,11 @@ separate assets/ files and rewrite the HTML to reference them.
 Source : _source/linh-photo-and-tours-live-site.html  (verified SHA256 export)
 Output : index.html + assets/  (same layout/wording, admin editor + #121613 default kept)
 """
-import re, base64, hashlib, os
+import re, base64, hashlib, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
-SRC = os.path.join(ROOT, "_source", "linh-photo-and-tours-live-site.html")
+SRC = os.path.join(ROOT, "_source", sys.argv[1] if len(sys.argv) > 1 else "linh-photo-and-tours-live-site.html")
 ASSETS = os.path.join(ROOT, "assets")
 
 html = open(SRC, encoding="utf-8").read()

@@ -396,6 +396,16 @@
       .admin-thumb { height: 3.2rem; width: auto; max-width: 10rem; object-fit: contain; margin-top: .4rem; }
       .admin-tour-imgs { display: flex; flex-wrap: wrap; gap: .45rem; margin: .5rem 0; }
       .admin-tour-imgs img { width: 5.2rem; height: 3.6rem; object-fit: cover; border-radius: 2px; }
+      /* Gold “Upload your own photo” buttons on every photo field,
+         matching the Space. The file input covers the button so the
+         whole button opens the photo picker, keyboard included. */
+      .upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .45rem; }
+      .upload-row .admin-thumb { margin-top: 0; }
+      #admin-root .upload-btn { display: inline-flex; position: relative; overflow: hidden; margin-bottom: 0; }
+      .upload-btn input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+      .upload-btn:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+      .upload-note { color: var(--dim); font-size: .84rem; }
+      .admin-photo-sub { font-family: var(--font-display); font-size: 1.15rem; font-weight: 600; margin: 1.2rem 0 .2rem; }
 
       /* Size controls and live preview in Admin. */
       .size-preview { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 1rem 1.1rem; margin: 1rem 0 1.4rem; overflow: hidden; }
@@ -2132,6 +2142,44 @@
         return '<div class="full"><label>' + esc(label) + '</label>' +
           '<textarea rows="' + (rows || 3) + '" aria-label="' + esc(label) + '" ' + attrs + ">" + esc(value) + "</textarea></div>";
       }
+      /* Photo fields: every one carries a gold “Upload your own
+         photo” button (JPEG/PNG/WebP, up to 10 MB), matching the
+         Space. An uploaded photo is held as a data: URL in this tab
+         and travels inside the exported settings file; the path/URL
+         box beside it stays for stock photos, and shows a note
+         instead of the raw uploaded data. Removing an upload puts
+         the original stock photo back. */
+      var UPLOAD_ACCEPT = "image/jpeg,image/png,image/webp";
+      function isUpload(value) { return /^data:image\//i.test(value || ""); }
+      function uploadButton(attrs, label, multiple) {
+        var text = label || al("Tải ảnh của bạn lên", "Upload your own photo");
+        return '<label class="btn btn-gold btn-small upload-btn">' + esc(text) +
+          '<input type="file" accept="' + UPLOAD_ACCEPT + '"' + (multiple ? " multiple" : "") +
+          " " + attrs + ' aria-label="' + esc(text) + '"></label>';
+      }
+      function adminPhoto(label, textAttrs, value, uploadAttrs, removeAttrs, full, removeAlways) {
+        var uploaded = isUpload(value);
+        return '<div class="' + (full ? "full" : "") + '"><label>' + esc(label) + "</label>" +
+          '<input type="text" aria-label="' + esc(label) + '" ' + textAttrs +
+          ' value="' + esc(uploaded ? "" : (value || "")) + '" placeholder="' +
+          esc(uploaded
+            ? al("Ảnh đã tải lên — gõ đường dẫn/URL để thay", "Uploaded photo — type a path/URL to replace it")
+            : al("Đường dẫn hoặc URL", "Path or URL")) + '">' +
+          '<div class="upload-row">' + uploadButton(uploadAttrs) +
+          (value ? '<img class="admin-thumb" src="' + esc(safeUrl(value)) + '" alt="">' : "") +
+          (removeAttrs && (uploaded || removeAlways)
+            ? '<button type="button" class="btn btn-outline btn-small" ' + removeAttrs + ">" +
+              esc(uploaded
+                ? al("Xóa ảnh đã tải lên", "Remove uploaded photo")
+                : al("Xóa ảnh này", "Remove this photo")) + "</button>"
+            : "") +
+          "</div></div>";
+      }
+      var DEFAULTS_CACHE = null;
+      function defaultSettings() {
+        if (!DEFAULTS_CACHE) DEFAULTS_CACHE = JSON.parse(DEFAULT_SETTINGS);
+        return DEFAULTS_CACHE;
+      }
       /* Text & logo size controls — sliders with exact percentage
          inputs, live preview and reset, matching the Space. */
       function sizeValue(path) {
@@ -2378,12 +2426,10 @@
             '<div><label>' + esc(al("Loại", "Kind")) + '</label><select data-testi="' + i + '" data-field="demo">' +
               '<option value="demo"' + (item.demo ? " selected" : "") + ">" + esc(al("Mẫu demo", "Demo example")) + "</option>" +
               '<option value="real"' + (!item.demo ? " selected" : "") + ">" + esc(al("Khách thật", "Real guest")) + "</option></select></div>" +
-            adminText(al("Ảnh khách (đường dẫn/URL, để trống = chữ cái đầu)", "Guest photo (path/URL, blank = initial)"),
-              'data-testi="' + i + '" data-field="photo"', item.photo || "", true) +
-            '<div class="full"><label style="display:inline;font-weight:600;">' +
-              esc(al("Hoặc tải ảnh khách lên: ", "Or upload a guest photo: ")) +
-              '<input type="file" accept="image/*" data-testi-upload="' + i + '"></label>' +
-              (item.photo ? '<img class="admin-thumb" src="' + esc(safeUrl(item.photo)) + '" alt="">' : "") + "</div>" +
+            adminPhoto(al("Ảnh khách (để trống = chữ cái đầu)", "Guest photo (blank = initial)"),
+              'data-testi="' + i + '" data-field="photo"', item.photo || "",
+              'data-upload="testi" data-index="' + i + '"',
+              'data-action="remove-testi-photo" data-index="' + i + '"', true) +
             adminArea(al("Cảm nhận (tiếng Việt)", "Quote (Vietnamese)"), 'data-testi="' + i + '" data-field="vi"', item.vi, 3) +
             adminArea(al("Cảm nhận (tiếng Anh)", "Quote (English)"), 'data-testi="' + i + '" data-field="en"', item.en, 3) +
             '</div><p style="margin:.6rem 0 0;"><button type="button" class="btn btn-outline btn-small" data-action="remove-testi" data-index="' + i + '">' +
@@ -2391,8 +2437,11 @@
         }).join("");
         var toursHtml = TOURS.map(function (tour, i) {
           var a = function (field, kind) { return 'data-tour="' + i + '" data-field="' + field + '"' + (kind ? ' data-kind="' + kind + '"' : ""); };
-          var thumbs = (tour.gallery || []).map(function (src) {
-            return '<img src="' + esc(src) + '" alt="" loading="lazy">';
+          var galleryHtml = (tour.gallery || []).map(function (src, g) {
+            return adminPhoto(al("Ảnh album ", "Album picture ") + (g + 1),
+              'data-gallery-tour="' + i + '" data-gallery-photo="' + g + '"', src,
+              'data-upload="tour-gallery-photo" data-index="' + i + '" data-photo="' + g + '"',
+              'data-action="remove-gallery-photo" data-index="' + i + '" data-photo="' + g + '"', false, true);
           }).join("");
           return '<details class="admin-group"><summary>' + esc(tour.name) + '</summary><div class="admin-grid">' +
             adminText(al("Tên tour", "Tour name"), a("name"), tour.name) +
@@ -2438,24 +2487,45 @@
               (tour.itinerary || []).map(function (s) { return s.stop + " | " + s.detail; }).join("\n"), 5) +
             adminArea(al("Bao gồm (mỗi dòng một mục)", "Included (one per line)"), a("included", "list"), (tour.included || []).join("\n"), 4) +
             adminArea(al("Không bao gồm (mỗi dòng một mục)", "Not included (one per line)"), a("notIncluded", "list"), (tour.notIncluded || []).join("\n"), 4) +
-            adminText(al("Ảnh bìa (đường dẫn hoặc URL)", "Cover photo (path or URL)"), a("img"), tour.img, true) +
-            '<div class="full"><label>' + esc(al("Ảnh album (mỗi dòng một đường dẫn/URL; ảnh bìa hiện đầu tiên)", "Album pictures (one path/URL per line; the cover photo shows first)")) + "</label>" +
-              '<div class="admin-tour-imgs">' + thumbs + "</div>" +
-              '<textarea rows="5" ' + a("gallery", "list") + ">" + esc((tour.gallery || []).join("\n")) + "</textarea>" +
-              '<p style="margin:.6rem 0 0;"><label style="display:inline;font-weight:600;">' +
-              esc(al("Hoặc tải ảnh lên: ", "Or upload pictures: ")) +
-              '<input type="file" accept="image/*" multiple data-tour-upload="' + i + '"></label></p></div>' +
+            adminPhoto(al("Ảnh bìa", "Cover photo"), a("img"), tour.img,
+              'data-upload="tour-cover" data-index="' + i + '"',
+              'data-action="remove-tour-cover" data-index="' + i + '"', true) +
+            '<div class="full"><p class="admin-photo-sub">' +
+              esc(al("Ảnh album (ảnh bìa hiện đầu tiên)", "Album pictures (the cover photo shows first)")) + "</p></div>" +
+            galleryHtml +
+            '<div class="full"><div class="upload-row">' +
+              uploadButton('data-upload="tour-gallery-add" data-index="' + i + '"',
+                al("Thêm ảnh album của bạn", "Add album pictures"), true) +
+              '<span class="upload-note">' +
+              esc(al("JPEG, PNG hoặc WebP, tối đa 10 MB mỗi ảnh.", "JPEG, PNG or WebP, up to 10 MB each.")) +
+              "</span></div></div>" +
           "</div></details>";
         }).join("");
-        var slidesText = HOME_SLIDES.map(function (sl) { return sl.src + " | " + sl.vi + " | " + sl.en; }).join("\n");
         var seasonHtml = SEASONS.map(function (s) {
-          return adminText(al("Ảnh mùa ", "Season photo: ") + s, 'data-season="' + s + '"', SEASON_IMGS[s] || "");
+          return adminPhoto(al("Ảnh mùa ", "Season photo: ") + s, 'data-season="' + s + '"', SEASON_IMGS[s] || "",
+            'data-upload="season" data-upload-key="' + s + '"',
+            'data-action="remove-season-photo" data-key="' + s + '"');
+        }).join("");
+        var slidesHtml = HOME_SLIDES.map(function (sl, i) {
+          return '<div class="admin-sub"><div class="admin-grid">' +
+            adminPhoto(al("Ảnh trình chiếu ", "Slideshow photo ") + (i + 1),
+              'data-slide="' + i + '" data-field="src"', sl.src,
+              'data-upload="slide" data-index="' + i + '"',
+              'data-action="remove-slide-photo" data-index="' + i + '"') +
+            '<div>' +
+              adminText(al("Chú thích (tiếng Việt)", "Caption (Vietnamese)"),
+                'data-slide="' + i + '" data-field="vi"', sl.vi || "") +
+              adminText(al("Chú thích (tiếng Anh)", "Caption (English)"),
+                'data-slide="' + i + '" data-field="en"', sl.en || "") +
+            "</div>" +
+            '</div><p style="margin:.6rem 0 0;"><button type="button" class="btn btn-outline btn-small" data-action="remove-slide" data-index="' + i + '">' +
+            esc(al("Xóa ảnh trình chiếu này", "Remove this slide")) + "</button></p></div>";
         }).join("");
         return '<div class="wrap" id="admin-root">' +
           '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
           '<div class="admin-note"><p style="margin:0;">' + esc(al(
-            "Mọi tiêu đề, nội dung, màu nền, kích thước chữ & logo, logo, ảnh, liên kết Facebook và cảm nhận khách hàng đều sửa được tại đây — không có gì cố định. Đây là bản tĩnh công khai: thay đổi áp dụng ngay trong tab này để xem trước; bấm “Xuất file cài đặt” để lưu file (kèm logo/ảnh đã tải lên) và gửi file đó để công bố cho mọi khách truy cập. “Nhập file cài đặt” nạp lại một file đã xuất.",
-            "Every header, text, background colour, text & logo size, logo, photo, Facebook link and testimonial is edited here — nothing is fixed. This is the static public copy: changes apply live in this tab for preview; use “Export settings” to save one file (uploaded logo/photos included) and send that file to publish for all visitors. “Import settings” loads an exported file back in.")) + "</p></div>" +
+            "Mọi tiêu đề, nội dung, màu nền, kích thước chữ & logo, logo, ảnh, liên kết Facebook và cảm nhận khách hàng đều sửa được tại đây — không có gì cố định. Mọi ô ảnh đều có nút vàng “Tải ảnh của bạn lên” (JPEG, PNG hoặc WebP, tối đa 10 MB). Đây là bản tĩnh công khai: thay đổi áp dụng ngay trong tab này để xem trước; bấm “Xuất file cài đặt” để lưu file (kèm logo/ảnh đã tải lên) và gửi file đó để công bố cho mọi khách truy cập. “Nhập file cài đặt” nạp lại một file đã xuất.",
+            "Every header, text, background colour, text & logo size, logo, photo, Facebook link and testimonial is edited here — nothing is fixed. Every photo field has a gold “Upload your own photo” button (JPEG, PNG or WebP, up to 10 MB). This is the static public copy: changes apply live in this tab for preview; use “Export settings” to save one file (uploaded logo/photos included) and send that file to publish for all visitors. “Import settings” loads an exported file back in.")) + "</p></div>" +
           '<div class="admin-actions">' +
             '<button type="button" class="btn btn-gold" data-action="export">' + esc(al("Xuất file cài đặt", "Export settings")) + "</button>" +
             '<button type="button" class="btn btn-outline" data-action="import">' + esc(al("Nhập file cài đặt", "Import settings")) + "</button>" +
@@ -2471,22 +2541,35 @@
 
           '<details class="admin-group" open><summary>' + esc(al("Tên trang web, logo & ảnh chính", "Site name, logo & main photos")) + '</summary><div class="admin-grid">' +
             adminText(al("Tên trang web (Linh Photo & Tour)", "Site name (Linh Photo & Tour)"), 'data-site="name"', SITE.name) +
-            '<div><label>' + esc(al("Logo (tải lên)", "Logo (upload)")) + '</label>' +
-              '<input type="file" accept="image/*" id="admin-logo-file" aria-label="' + esc(al("Logo (tải lên)", "Logo (upload)")) + '">' +
-              (SITE.logo ? '<img class="admin-thumb" src="' + esc(safeUrl(SITE.logo)) + '" alt="">' +
-                '<p style="margin:.4rem 0 0;"><button type="button" class="btn btn-outline btn-small" data-action="remove-logo">' +
-                esc(al("Xóa logo", "Remove logo")) + "</button></p>" : "") +
-            "</div>" +
-            adminText(al("Ảnh nền trang chủ (đường dẫn/URL)", "Homepage background photo (path/URL)"), 'data-site="heroImage"', SITE.heroImage) +
-            adminText(al("Ảnh trang Về chúng tôi (đường dẫn/URL)", "About page photo (path/URL)"), 'data-site="aboutImage"', SITE.aboutImage) +
+            '<div><label>' + esc(al("Logo", "Logo")) + '</label>' +
+              '<div class="upload-row">' +
+                uploadButton('data-upload="logo"', al("Tải logo của bạn lên", "Upload your own logo")) +
+                (SITE.logo ? '<img class="admin-thumb" src="' + esc(safeUrl(SITE.logo)) + '" alt="">' +
+                  '<button type="button" class="btn btn-outline btn-small" data-action="remove-logo">' +
+                  esc(al("Xóa logo", "Remove logo")) + "</button>" : "") +
+              "</div></div>" +
+            adminPhoto(al("Ảnh nền trang chủ", "Homepage background photo"), 'data-site="heroImage"', SITE.heroImage,
+              'data-upload="site" data-upload-key="heroImage"',
+              'data-action="remove-site-photo" data-key="heroImage"') +
+            adminPhoto(al("Ảnh trang Về chúng tôi", "About page photo"), 'data-site="aboutImage"', SITE.aboutImage,
+              'data-upload="site" data-upload-key="aboutImage"',
+              'data-action="remove-site-photo" data-key="aboutImage"') +
             adminArea(al("Chính sách hủy & hoàn tiền (để trống = văn bản mặc định)", "Cancellation & refund policy (blank = default text)"),
               'data-site="policy"', SITE.policy || "", 4) +
             adminText(al("Địa điểm lọc tour (cách nhau dấu phẩy)", "Tour filter regions (comma-separated)"), "data-regions", REGIONS.join(", "), true) +
             seasonHtml +
-            adminArea(al("Ảnh trình chiếu trang chủ (mỗi dòng: đường dẫn | chú thích VI | chú thích EN)",
-                         "Homepage slideshow photos (one per line: path | VI caption | EN caption)"),
-              "data-slides", slidesText, 8) +
-          "</div></details>" +
+          "</div>" +
+          '<p class="admin-photo-sub">' + esc(al("Ảnh trình chiếu trang chủ", "Homepage slideshow photos")) + "</p>" +
+          slidesHtml +
+          '<div class="upload-row" style="margin-top:1rem;">' +
+            uploadButton('data-upload="slides-add"',
+              al("Thêm ảnh trình chiếu của bạn", "Add slides with your own photos"), true) +
+            '<button type="button" class="btn btn-outline btn-small" data-action="add-slide">' +
+            esc(al("Thêm ảnh trình chiếu trống", "Add a blank slide")) + "</button>" +
+            '<span class="upload-note">' +
+            esc(al("JPEG, PNG hoặc WebP, tối đa 10 MB mỗi ảnh.", "JPEG, PNG or WebP, up to 10 MB each.")) +
+            "</span></div>" +
+          "</details>" +
 
           '<details class="admin-group"><summary>Facebook</summary>' + fbHtml +
             '<p style="margin:1rem 0 0;"><button type="button" class="btn btn-green btn-small" data-action="add-fb">' +
@@ -2514,7 +2597,18 @@
         }
         function rerender() {
           var y = window.scrollY;
+          /* Keep the Admin sections the editor had open — an upload
+             must not collapse the tour or slideshow being edited. */
+          var open = Array.prototype.map.call(
+            root.querySelectorAll("details.admin-group"),
+            function (d) { return d.open; });
           render();
+          var fresh = document.getElementById("admin-root");
+          if (fresh) {
+            fresh.querySelectorAll("details.admin-group").forEach(function (d, i) {
+              if (open[i] != null) d.open = open[i];
+            });
+          }
           window.scrollTo(0, y);
         }
         function lines(value) {
@@ -2637,17 +2731,39 @@
             return;
           }
           if (ds.dictKey) { DICTS[ds.dictLang][ds.dictKey] = el.value; applyChrome(); return; }
-          if (ds.site) { SITE[ds.site] = el.value; applyChrome(); return; }
+          if (ds.site) {
+            /* An uploaded photo shows as an empty path box — clearing
+               that box must not silently throw the upload away; the
+               remove button (or typing a path) replaces it. */
+            if ((ds.site === "heroImage" || ds.site === "aboutImage") &&
+                !el.value.trim() && isUpload(SITE[ds.site])) return;
+            SITE[ds.site] = el.value; applyChrome(); return;
+          }
           if (ds.fb != null) { FB_LINKS[Number(ds.fb)][ds.field] = el.value; applyChrome(); return; }
           if (ds.testi != null) {
             var item = TESTIMONIALS[Number(ds.testi)];
+            if (ds.field === "photo" && !el.value.trim() && isUpload(item.photo)) return;
             if (ds.field === "demo") item.demo = el.value === "demo";
             else if (ds.field === "rating") item.rating = Number(el.value) || 5;
             else item[ds.field] = el.value;
             return;
           }
+          if (ds.galleryTour != null) {
+            var gTour = TOURS[Number(ds.galleryTour)];
+            var gIdx = Number(ds.galleryPhoto);
+            if (!el.value.trim() && isUpload(gTour.gallery[gIdx])) return;
+            gTour.gallery[gIdx] = el.value;
+            return;
+          }
+          if (ds.slide != null) {
+            var slide = HOME_SLIDES[Number(ds.slide)];
+            if (ds.field === "src" && !el.value.trim() && isUpload(slide.src)) return;
+            slide[ds.field] = el.value;
+            return;
+          }
           if (ds.tour != null) {
             var tour = TOURS[Number(ds.tour)];
+            if (ds.field === "img" && !el.value.trim() && isUpload(tour.img)) return;
             if (ds.kind === "num") tour[ds.field] = Number(el.value) || 0;
             else if (ds.kind === "maxgroup") tour.maxGroup = el.value.trim() === "" ? null : Number(el.value) || null;
             else if (ds.kind === "list") tour[ds.field] = lines(el.value);
@@ -2659,60 +2775,99 @@
             else tour[ds.field] = el.value;
             return;
           }
-          if (ds.season) { SEASON_IMGS[ds.season] = el.value; return; }
-          if ("regions" in ds) { REGIONS = el.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean); return; }
-          if ("slides" in ds) {
-            HOME_SLIDES = lines(el.value).map(function (line) {
-              var parts = line.split("|").map(function (x) { return x.trim(); });
-              return { src: parts[0] || "", vi: parts[1] || "", en: parts[2] || parts[1] || "" };
-            }).filter(function (sl) { return sl.src; });
+          if (ds.season) {
+            if (!el.value.trim() && isUpload(SEASON_IMGS[ds.season])) return;
+            SEASON_IMGS[ds.season] = el.value; return;
           }
+          if ("regions" in ds) { REGIONS = el.value.split(",").map(function (x) { return x.trim(); }).filter(Boolean); }
+        }
+        /* One upload path for every photo field. JPEG/PNG/WebP up to
+           10 MB, as in the Space. Large photos are scaled down
+           (longest side 1920px, logo 1024px) before they are held in
+           the tab, so the exported settings file that publishes them
+           stays a sendable size; small photos are kept untouched. */
+        function processPhoto(file, maxDim, keepFormat, done) {
+          if (!/^image\/(jpeg|png|webp)$/.test(file.type || "")) {
+            done(null, al("Chỉ nhận ảnh JPEG, PNG hoặc WebP — “" + file.name + "” không dùng được.",
+                          "Only JPEG, PNG or WebP photos are accepted — “" + file.name + "” cannot be used."));
+            return;
+          }
+          if (file.size > 10 * 1024 * 1024) {
+            done(null, al("Ảnh “" + file.name + "” lớn hơn 10 MB — hãy chọn ảnh nhỏ hơn.",
+                          "“" + file.name + "” is over 10 MB — please choose a smaller photo."));
+            return;
+          }
+          var reader = new FileReader();
+          reader.onerror = function () {
+            done(null, al("Không đọc được ảnh “" + file.name + "”.",
+                          "Could not read “" + file.name + "”."));
+          };
+          reader.onload = function () {
+            var original = String(reader.result);
+            var img = new Image();
+            img.onerror = function () { done(original); };
+            img.onload = function () {
+              var longest = Math.max(img.naturalWidth, img.naturalHeight);
+              var scale = Math.min(1, maxDim / longest);
+              if (scale === 1 && file.size <= 1500000) { done(original); return; }
+              var canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+              canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+              canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+              var out = keepFormat && file.type === "image/png"
+                ? canvas.toDataURL("image/png")
+                : canvas.toDataURL("image/jpeg", 0.87);
+              done(out.length < original.length ? out : original);
+            };
+            img.src = original;
+          };
+          reader.readAsDataURL(file);
+        }
+        function handleUpload(el) {
+          var kind = el.dataset.upload;
+          var index = Number(el.dataset.index);
+          var key = el.dataset.uploadKey;
+          var files = Array.prototype.slice.call(el.files || []);
+          if (!files.length) return;
+          var isLogo = kind === "logo";
+          var added = 0, problems = [];
+          /* Sequential, so multi-uploads keep the order chosen. */
+          (function next(i) {
+            if (i >= files.length) {
+              if (added) {
+                applyChrome();
+                status((problems.length ? problems.join(" ") + " " : "") + al(
+                  "Ảnh đã cập nhật trong tab này — xuất file cài đặt để công bố.",
+                  "Photo updated in this tab — export settings to publish it."));
+                rerender();
+              } else if (problems.length) {
+                status(problems.join(" "));
+              }
+              return;
+            }
+            processPhoto(files[i], isLogo ? 1024 : 1920, isLogo, function (dataUrl, problem) {
+              if (problem) { problems.push(problem); next(i + 1); return; }
+              if (kind === "logo") SITE.logo = dataUrl;
+              else if (kind === "site") SITE[key] = dataUrl;
+              else if (kind === "season") SEASON_IMGS[key] = dataUrl;
+              else if (kind === "slide") HOME_SLIDES[index].src = dataUrl;
+              else if (kind === "slides-add") {
+                var caption = files[i].name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+                HOME_SLIDES.push({ src: dataUrl, vi: caption, en: caption });
+              }
+              else if (kind === "tour-cover") TOURS[index].img = dataUrl;
+              else if (kind === "tour-gallery-photo") TOURS[index].gallery[Number(el.dataset.photo)] = dataUrl;
+              else if (kind === "tour-gallery-add") TOURS[index].gallery.push(dataUrl);
+              else if (kind === "testi") TESTIMONIALS[index].photo = dataUrl;
+              added += 1;
+              next(i + 1);
+            });
+          })(0);
         }
         root.addEventListener("input", onField);
         root.addEventListener("change", function (e) {
           var el = e.target;
-          if (el.id === "admin-logo-file" && el.files && el.files[0]) {
-            var reader = new FileReader();
-            reader.onload = function () {
-              SITE.logo = String(reader.result);
-              applyChrome();
-              status(al("Logo đã cập nhật trong tab này — xuất file cài đặt để công bố.",
-                        "Logo updated in this tab — export settings to publish it."));
-              rerender();
-            };
-            reader.readAsDataURL(el.files[0]);
-            return;
-          }
-          if (el.dataset && el.dataset.testiUpload != null && el.files && el.files[0]) {
-            var testiItem = TESTIMONIALS[Number(el.dataset.testiUpload)];
-            var tr = new FileReader();
-            tr.onload = function () {
-              testiItem.photo = String(tr.result);
-              status(al("Ảnh đã cập nhật trong tab này — xuất file cài đặt để công bố.",
-                        "Photo updated in this tab — export settings to publish it."));
-              rerender();
-            };
-            tr.readAsDataURL(el.files[0]);
-            return;
-          }
-          if (el.dataset && el.dataset.tourUpload != null && el.files && el.files.length) {
-            var tour = TOURS[Number(el.dataset.tourUpload)];
-            var pending = el.files.length;
-            Array.prototype.forEach.call(el.files, function (file) {
-              var r = new FileReader();
-              r.onload = function () {
-                tour.gallery.push(String(r.result));
-                pending -= 1;
-                if (!pending) {
-                  status(al("Ảnh đã thêm trong tab này — xuất file cài đặt để công bố.",
-                            "Pictures added in this tab — export settings to publish them."));
-                  rerender();
-                }
-              };
-              r.readAsDataURL(file);
-            });
-            return;
-          }
+          if (el.dataset && el.dataset.upload) { handleUpload(el); return; }
           if (el.id === "admin-import-file" && el.files && el.files[0]) {
             var fr = new FileReader();
             fr.onload = function () {
@@ -2799,6 +2954,33 @@
             TESTIMONIALS.splice(index, 1); rerender();
           } else if (action === "remove-logo") {
             SITE.logo = ""; applyChrome(); rerender();
+          } else if (action === "remove-site-photo") {
+            var siteKey = btn.getAttribute("data-key");
+            SITE[siteKey] = defaultSettings().site[siteKey] || "";
+            applyChrome(); rerender();
+          } else if (action === "remove-season-photo") {
+            var seasonKey = btn.getAttribute("data-key");
+            SEASON_IMGS[seasonKey] = (defaultSettings().seasons || {})[seasonKey] || "";
+            rerender();
+          } else if (action === "remove-slide-photo") {
+            var defaultSlide = (defaultSettings().slides || [])[index];
+            if (defaultSlide) HOME_SLIDES[index].src = defaultSlide.src;
+            else HOME_SLIDES.splice(index, 1);
+            rerender();
+          } else if (action === "remove-slide") {
+            HOME_SLIDES.splice(index, 1); rerender();
+          } else if (action === "add-slide") {
+            HOME_SLIDES.push({ src: "", vi: "", en: "" }); rerender();
+          } else if (action === "remove-tour-cover") {
+            var defaultTour = (defaultSettings().tours || [])[index];
+            TOURS[index].img = (defaultTour && defaultTour.img) ||
+              (TOURS[index].gallery || [])[0] || SITE.heroImage;
+            rerender();
+          } else if (action === "remove-gallery-photo") {
+            TOURS[index].gallery.splice(Number(btn.getAttribute("data-photo")), 1);
+            rerender();
+          } else if (action === "remove-testi-photo") {
+            TESTIMONIALS[index].photo = ""; rerender();
           }
         });
       }
