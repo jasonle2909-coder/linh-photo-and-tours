@@ -504,9 +504,11 @@
       </div>
     </footer>
 
-    <!-- supabase-js via CDN. Pin an exact version + add integrity="sha384-..."
-         crossorigin="anonymous" (SRI) when this is deployed in Part H. -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- supabase-js via CDN — pinned exact version + SRI integrity (Part H).
+         Hash computed from the exact file bytes served by jsdelivr. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"
+            integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7"
+            crossorigin="anonymous"></script>
     <script src="backend/config.js"></script>
     <script>
       "use strict";

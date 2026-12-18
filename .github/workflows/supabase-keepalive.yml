@@ -1,0 +1,25 @@
+name: Supabase keep-alive
+# Pings the project's auth health endpoint on a schedule so the free-tier
+# Supabase project never hits the 1-week-idle pause. Publishable key only
+# (public-safe, RLS-enforced) — read from backend/config.js at runtime, so
+# no secrets are stored in the workflow or repo settings. Free: public repo.
+on:
+  schedule:
+    - cron: "23 8 */3 * *"   # every 3 days at 08:23 UTC (well under the 7-day idle window)
+  workflow_dispatch: {}      # manual run available from the Actions tab
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping Supabase auth health
+        run: |
+          set -euo pipefail
+          URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' backend/config.js | head -1)
+          KEY=*** -oE 'sb_publishable_[A-Za-z0-9_-]+' backend/config.js | head -1)
+          test -n "$URL" && test -n "$KEY"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "apikey: ***" "$URL/auth/v1/health")
+          echo "GET $URL/auth/v1/health -> HTTP $code"
+          test "$code" = "200"
