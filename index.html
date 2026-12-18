@@ -3029,6 +3029,8 @@
           currentPageKey = "testimonials"; html = viewTestimonials();
         } else if (head === "faq") {
           currentPageKey = "faq"; html = viewFaq();
+        } else if (head === "my-trips") {
+          currentPageKey = "my-trips"; html = viewMyTrips(); wire = wireMyTrips;
         } else if (head === "admin") {
           currentPageKey = "admin"; html = viewAdmin(); wire = wireAdmin;
         } else {
@@ -3050,14 +3052,32 @@
         sendLink: "Gửi liên kết", checkEmail: "Kiểm tra email của bạn để đăng nhập.",
         savedSuccess: "Đã lưu yêu cầu của bạn. Linh sẽ liên lạc sớm.",
         saveOffline: "Không lưu được tự động — hãy gửi yêu cầu bên dưới.",
-        emailRequired: "Nhập email của bạn."
+        emailRequired: "Nhập email của bạn.",
+        myTrips: "Chuyến của bạn", myTripsLogin: "Đăng nhập để xem chuyến và yêu cầu của bạn.",
+        myTripsEmpty: "Chưa có chuyến hoặc yêu cầu nào.", mtBookings: "Chuyến đã đặt", mtQuotes: "Yêu cầu báo giá",
+        mtDate: "Ngày", mtGuests: "Số khách", mtDeposit: "Đặt cọc", mtBalance: "Còn lại", mtLoading: "Đang tải…",
+        stNew: "Mới", stProposal: "Đã gửi báo giá", stClosed: "Đã đóng",
+        bkPending: "Chờ xác nhận", bkConfirmed: "Đã xác nhận", bkPaid: "Đã thanh toán", bkCancelled: "Đã hủy", bkCompleted: "Hoàn tất",
+        refTitle: "Giới thiệu bạn bè", refEligible: "Bạn có thể giới thiệu một người bạn.",
+        refNotEligible: "Giới thiệu dành cho khách đã đi hoặc được mời.", refName: "Tên người được giới thiệu",
+        refEmail: "Email người được giới thiệu", refSubmit: "Giới thiệu", refPending: "Bạn đã có một giới thiệu đang chờ.",
+        refSubmitted: "Đã gửi giới thiệu.", refStSubmitted: "Đang chờ", refStContacted: "Đã liên hệ", refStBooked: "Đã đặt", refStDeclined: "Từ chối"
       });
       Object.assign(DICTS.en, {
         login: "Log in", logout: "Log out", emailPlaceholder: "Your email",
         sendLink: "Send link", checkEmail: "Check your email to sign in.",
         savedSuccess: "Your request is saved. Linh will contact you soon.",
         saveOffline: "Couldn't auto-save — please send your request below.",
-        emailRequired: "Enter your email."
+        emailRequired: "Enter your email.",
+        myTrips: "My Trips", myTripsLogin: "Log in to view your trips and requests.",
+        myTripsEmpty: "No trips or requests yet.", mtBookings: "Bookings", mtQuotes: "Quote requests",
+        mtDate: "Date", mtGuests: "Guests", mtDeposit: "Deposit", mtBalance: "Balance", mtLoading: "Loading…",
+        stNew: "New", stProposal: "Proposal sent", stClosed: "Closed",
+        bkPending: "Pending", bkConfirmed: "Confirmed", bkPaid: "Paid", bkCancelled: "Cancelled", bkCompleted: "Completed",
+        refTitle: "Refer a friend", refEligible: "You can refer a friend.",
+        refNotEligible: "Referrals are for past guests or invited members.", refName: "Friend's name",
+        refEmail: "Friend's email", refSubmit: "Refer", refPending: "You already have a pending referral.",
+        refSubmitted: "Referral submitted.", refStSubmitted: "Pending", refStContacted: "Contacted", refStBooked: "Booked", refStDeclined: "Declined"
       });
 
       function sbClient() {
@@ -3096,10 +3116,14 @@
         try {
           var sb = sbClient();
           if (!sb) return Promise.resolve(false);
-          return sb.from("quote_requests").insert([row]).then(
-            function (res) { return !res.error; },
-            function () { return false; }
-          );
+          return sb.auth.getSession().then(function (r) {
+            var session = r && r.data && r.data.session;
+            if (session && session.user) row.created_by = session.user.id;
+            return sb.from("quote_requests").insert([row]).then(
+              function (res) { return !res.error; },
+              function () { return false; }
+            );
+          }, function () { return false; });
         } catch (e) { return Promise.resolve(false); }
       }
 
@@ -3114,6 +3138,7 @@
           if (user) {
             zone.innerHTML =
               '<span class="tx-xs" style="margin-right:.5rem;">' + esc(user.email || "") + "</span>" +
+              '<a class="tx-xs" href="#/my-trips" style="margin-right:.5rem;">' + esc(d().myTrips) + "</a>" +
               '<button type="button" class="btn btn-header tx-sm" id="auth-logout">' + esc(d().logout) + "</button>";
             var lo = document.getElementById("auth-logout");
             if (lo) lo.addEventListener("click", function () {
@@ -3158,6 +3183,95 @@
         if (!sb) return;
         try { sb.auth.onAuthStateChange(function () { renderAuth(); }); } catch (e) {}
         renderAuth();
+      }
+
+      /* ---------- My Trips + Referrals (Part E) ----------
+         Logged-in guests see their own quote requests and bookings;
+         RLS scopes each table to own rows. Referrals: eligible guests
+         (past_guest/can_refer) nominate one friend, one pending at a time. */
+      function stQuote(s) { return { new: d().stNew, proposal_sent: d().stProposal, closed: d().stClosed }[s] || s; }
+      function stBooking(s) { return { pending: d().bkPending, confirmed: d().bkConfirmed, paid: d().bkPaid, cancelled: d().bkCancelled, completed: d().bkCompleted }[s] || s; }
+      function stRef(s) { return { submitted: d().refStSubmitted, contacted: d().refStContacted, booked: d().refStBooked, declined: d().refStDeclined }[s] || s; }
+      function viewMyTrips() {
+        return '<div class="wrap"><h1 class="font-display">' + esc(d().myTrips) + '</h1>' +
+          '<div id="mytrips-body"><p class="dim">' + esc(d().mtLoading) + '</p></div></div>';
+      }
+      function wireMyTrips() {
+        var body = document.getElementById("mytrips-body");
+        var sb = sbClient();
+        if (!sb || !body) return;
+        sb.auth.getSession().then(function (r) {
+          var session = r && r.data && r.data.session;
+          var user = session ? session.user : null;
+          if (!user) { body.innerHTML = '<p class="dim">' + esc(d().myTripsLogin) + '</p>'; return; }
+          Promise.all([
+            sb.from("profiles").select("past_guest,can_refer").eq("id", user.id).maybeSingle(),
+            sb.from("quote_requests").select("*").order("created_at", { ascending: false }),
+            sb.from("bookings").select("*").order("created_at", { ascending: false })
+          ]).then(function (res) {
+            var profile = res[0].data || {};
+            var quotes = res[1].data || [];
+            var bookings = res[2].data || [];
+            var html = '<h2 class="font-display">' + esc(d().mtBookings) + '</h2>';
+            if (!bookings.length) html += '<p class="dim">' + esc(d().myTripsEmpty) + '</p>';
+            bookings.forEach(function (b) {
+              html += '<div class="card" style="margin:.5rem 0;padding:.75rem;"><div><strong>' +
+                esc(b.tour_slug || "") + '</strong> · ' + esc(stBooking(b.status)) + '</div>' +
+                '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(b.date || "—") + ' · ' +
+                esc(d().mtGuests) + ': ' + esc(b.guests != null ? String(b.guests) : "—") + '</div>' +
+                (b.deposit_amount != null ? '<div class="tx-sm">' + esc(d().mtDeposit) + ': $' + esc(String(b.deposit_amount)) +
+                  (b.balance_due_date ? ' · ' + esc(d().mtBalance) + ': ' + esc(b.balance_due_date) : '') + '</div>' : '') + '</div>';
+            });
+            html += '<h2 class="font-display">' + esc(d().mtQuotes) + '</h2>';
+            if (!quotes.length) html += '<p class="dim">' + esc(d().myTripsEmpty) + '</p>';
+            quotes.forEach(function (q) {
+              html += '<div class="card" style="margin:.5rem 0;padding:.75rem;"><div><strong>' +
+                esc(q.tour_slug || "") + '</strong> · ' + esc(stQuote(q.status)) + '</div>' +
+                '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(q.preferred_date || "—") + '</div></div>';
+            });
+            var eligible = !!(profile.past_guest || profile.can_refer);
+            html += '<h2 class="font-display">' + esc(d().refTitle) + '</h2>';
+            if (!eligible) {
+              html += '<p class="dim">' + esc(d().refNotEligible) + '</p>';
+            } else {
+              html += '<p class="tx-sm dim">' + esc(d().refEligible) + '</p>' +
+                '<div style="margin:.5rem 0;"><input class="inp tx-sm" id="refer-name" placeholder="' + esc(d().refName) + '" style="width:100%;margin:.25rem 0;">' +
+                '<input class="inp tx-sm" id="refer-email" type="email" placeholder="' + esc(d().refEmail) + '" style="width:100%;margin:.25rem 0;">' +
+                '<button type="button" class="btn tx-sm" id="refer-submit">' + esc(d().refSubmit) + '</button>' +
+                '<span class="tx-xs" id="refer-msg" style="margin-left:.5rem;"></span></div><div id="refer-list"></div>';
+            }
+            body.innerHTML = html;
+            wireReferrals(sb, user, eligible);
+          }, function () { body.innerHTML = '<p class="dim">' + esc(d().saveOffline) + '</p>'; });
+        });
+      }
+      function wireReferrals(sb, user, eligible) {
+        sb.from("referrals").select("*").order("created_at", { ascending: false }).then(function (res) {
+          var list = document.getElementById("refer-list");
+          var rows = res.data || [];
+          if (list && rows.length) {
+            list.innerHTML = rows.map(function (r) {
+              return '<div class="tx-sm dim">' + esc(r.nominee_name) + ' · ' + esc(stRef(r.status)) + '</div>';
+            }).join("");
+          }
+        });
+        if (!eligible) return;
+        var submit = document.getElementById("refer-submit");
+        if (!submit) return;
+        submit.addEventListener("click", function () {
+          var nameEl = document.getElementById("refer-name"), emailEl = document.getElementById("refer-email");
+          var msg = document.getElementById("refer-msg");
+          var name = nameEl ? nameEl.value.trim() : "", email = emailEl ? emailEl.value.trim() : "";
+          if (!name || !email) { if (msg) msg.textContent = d().refName; return; }
+          sb.from("referrals").select("id").in("status", ["submitted", "contacted"]).then(function (pend) {
+            if (pend.data && pend.data.length) { if (msg) msg.textContent = d().referPending; return; }
+            sb.from("referrals").insert([{ referrer_id: user.id, nominee_name: name, nominee_email: email }]).then(function (res) {
+              if (res.error) { if (msg) msg.textContent = res.error.message; return; }
+              if (msg) msg.textContent = d().refSubmitted;
+              if (nameEl) nameEl.value = ""; if (emailEl) emailEl.value = "";
+            });
+          });
+        });
       }
 
       DEFAULT_SETTINGS = JSON.stringify(exportSettings());
