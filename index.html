@@ -161,6 +161,16 @@
       .mobile-menu a.menu-link { display: flex; align-items: center; width: 100%; padding: .5rem 0; color: var(--text); text-decoration: none; min-height: 2.25rem; }
       .mobile-menu .btn { margin-top: .5rem; width: 100%; padding: .5rem .75rem; }
       @media (min-width: 640px) { .book-nav { display: inline-flex; } }
+      /* Mobile header (<=639px): hide account email, smaller logo, site name
+         clamped to 2 lines so it never wraps to 4 / overlaps header-right. */
+      @media (max-width: 639.98px) {
+        .auth-email { display: none; }
+        .logo-img { height: calc(28px * var(--size-logo)); max-width: min(30vw, calc(120px * var(--size-logo))); }
+        .brand-name { width: auto; font-size: calc(clamp(13px, 3.4vw, 15px) * var(--size-site-name)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .header-in { gap: .5rem; }
+        .header-right { gap: .35rem; }
+        .auth-zone { display: flex; align-items: center; gap: .35rem; }
+      }
       @media (min-width: 1024px) {
         nav.main { display: flex; }
         .hamb, .mobile-menu { display: none !important; }
@@ -1368,6 +1378,17 @@
       function tourBySlug(slug) {
         for (var i = 0; i < TOURS.length; i++) if (TOURS[i].slug === slug) return TOURS[i];
         return null;
+      }
+      /* Human-readable tour title for a slug (catalogue name; VI/EN share the
+         catalogue title); falls back to the slug when unknown. */
+      function tourTitle(slug) {
+        var t = tourBySlug(slug);
+        return (t && t.name) ? t.name : (slug || "");
+      }
+      /* Money: 2 decimals + thousands separators ("$2,599.00"); em-dash if missing. */
+      function fmtMoney(v) {
+        if (v == null || v === "" || isNaN(Number(v))) return "—";
+        return "$" + Number(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
       }
       function stopAlbum() { if (albumTimer) { clearInterval(albumTimer); clearTimeout(albumTimer); albumTimer = null; } }
 
@@ -2686,7 +2707,7 @@
         if (key === "quotes") {
           return rows.map(function (r) {
             return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(r.name || "") + "</strong> · " + esc(r.email || "") + "</div>" +
-              '<div class="dim">' + esc(r.tour_slug || r.tour_id || "") + " · " + esc(r.preferred_date || "") + " · " + esc(String(r.guests || "")) + " " + esc(al("khách", "guests")) + "</div>" +
+              '<div class="dim">' + esc(tourTitle(r.tour_slug || r.tour_id)) + " · " + esc(r.preferred_date || "") + " · " + esc(String(r.guests || "")) + " " + esc(al("khách", "guests")) + "</div>" +
               "<div>" + abBadge(r.status) + (r.message ? ' <span class="dim">' + esc(r.message) + "</span>" : "") + "</div>" +
               '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;">' +
                 '<button type="button" class="btn btn-gold btn-small" data-abact="propose" data-id="' + esc(r.id) + '">' + esc(al("Tạo báo giá", "Make proposal")) + "</button>" +
@@ -2698,8 +2719,8 @@
         }
         if (key === "bookings") {
           return rows.map(function (r) {
-            return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(r.tour_slug || "") + "</strong> · " + esc(r.date || "") + " · " + esc(String(r.guests || "")) + " " + esc(al("khách", "guests")) + "</div>" +
-              '<div class="dim">' + esc(al("Tổng", "Total")) + " " + esc(r.total == null ? "—" : String(r.total)) + " · " + esc(al("Đặt cọc", "Deposit")) + " " + esc(r.deposit_amount == null ? "—" : String(r.deposit_amount)) + (r.deposit_percent ? " (" + esc(String(r.deposit_percent)) + "%)" : "") + " · " + esc(al("Còn lại hạn", "Balance due")) + " " + esc(r.balance_due_date || "—") + "</div>" +
+            return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(tourTitle(r.tour_slug)) + "</strong> · " + esc(r.date || "") + " · " + esc(String(r.guests || "")) + " " + esc(al("khách", "guests")) + "</div>" +
+              '<div class="dim">' + esc(al("Tổng", "Total")) + " " + esc(fmtMoney(r.total)) + " · " + esc(al("Đặt cọc", "Deposit")) + " " + esc(fmtMoney(r.deposit_amount)) + (r.deposit_percent ? " (" + esc(String(r.deposit_percent)) + "%)" : "") + " · " + esc(al("Còn lại hạn", "Balance due")) + " " + esc(r.balance_due_date || "—") + "</div>" +
               "<div>" + abBadge(r.status) + "</div>" +
               '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;"><select data-abact="bstatus" data-id="' + esc(r.id) + '">' + abOptions(r.status, ["pending","confirmed","paid","cancelled","completed"]) + "</select>" +
                 '<button type="button" class="btn btn-outline btn-small" data-abact="bsave" data-id="' + esc(r.id) + '">' + esc(al("Cập nhật", "Update")) + "</button></div></div>";
@@ -3390,7 +3411,7 @@
           var user = session ? session.user : null;
           if (user) {
             zone.innerHTML =
-              '<span class="tx-xs" style="margin-right:.5rem;">' + esc(user.email || "") + "</span>" +
+              '<span class="tx-xs auth-email" style="margin-right:.5rem;">' + esc(user.email || "") + "</span>" +
               '<a class="tx-xs" href="#/my-trips" style="margin-right:.5rem;">' + esc(d().myTrips) + "</a>" +
               '<button type="button" class="btn btn-header tx-sm" id="auth-logout">' + esc(d().logout) + "</button>";
             var lo = document.getElementById("auth-logout");
@@ -3469,17 +3490,17 @@
             if (!bookings.length) html += '<p class="dim">' + esc(d().myTripsEmpty) + '</p>';
             bookings.forEach(function (b) {
               html += '<div class="card" style="margin:.5rem 0;padding:.75rem;"><div><strong>' +
-                esc(b.tour_slug || "") + '</strong> · ' + esc(stBooking(b.status)) + '</div>' +
+                esc(tourTitle(b.tour_slug)) + '</strong> · ' + esc(stBooking(b.status)) + '</div>' +
                 '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(b.date || "—") + ' · ' +
                 esc(d().mtGuests) + ': ' + esc(b.guests != null ? String(b.guests) : "—") + '</div>' +
-                (b.deposit_amount != null ? '<div class="tx-sm">' + esc(d().mtDeposit) + ': $' + esc(String(b.deposit_amount)) +
-                  (b.balance_due_date ? ' · ' + esc(d().mtBalance) + ': ' + esc(b.balance_due_date) : '') + '</div>' : '') + '</div>';
+                (b.deposit_amount != null ? '<div class="tx-sm">' + esc(d().mtDeposit) + ': ' + esc(fmtMoney(b.deposit_amount)) +
+                  (b.balance_due_date ? ' · ' + esc(d().mtBalance) + ': ' + esc(fmtMoney(b.balance_amount != null ? b.balance_amount : (b.total != null ? Number(b.total) - Number(b.deposit_amount) : null))) + ' ' + esc(al("hẹn", "due")) + ' ' + esc(b.balance_due_date) : '') + '</div>' : '') + '</div>';
             });
             html += '<h2 class="font-display">' + esc(d().mtQuotes) + '</h2>';
             if (!quotes.length) html += '<p class="dim">' + esc(d().myTripsEmpty) + '</p>';
             quotes.forEach(function (q) {
               html += '<div class="card" style="margin:.5rem 0;padding:.75rem;"><div><strong>' +
-                esc(q.tour_slug || "") + '</strong> · ' + esc(stQuote(q.status)) + '</div>' +
+                esc(tourTitle(q.tour_slug)) + '</strong> · ' + esc(stQuote(q.status)) + '</div>' +
                 '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(q.preferred_date || "—") + '</div></div>';
             });
             var eligible = !!(profile.past_guest || profile.can_refer);
