@@ -2547,6 +2547,8 @@
             '<span class="admin-status" id="admin-status">' + esc(adminStatusMsg) + "</span>" +
           "</div>" +
 
+          '<div id="admin-backend" style="margin-top:1.2rem;"></div>' +
+
           backgroundSectionHtml() +
 
           sizeSectionHtml() +
@@ -2598,6 +2600,225 @@
 
           '<details class="admin-group"><summary>' + esc(al("Tour & ảnh minh họa", "Tours & example pictures")) + "</summary>" + toursHtml + "</details>" +
         "</div>";
+      }
+// ===== Admin backend (Part F): Supabase-backed tabs, admin-only (RLS is_admin()). =====
+      var AB_TABS = [
+        ["quotes", "Yêu cầu báo giá", "Quote requests", "quote_requests"],
+        ["bookings", "Đặt tour", "Bookings", "bookings"],
+        ["guests", "Khách", "Guests", "profiles"],
+        ["referrals", "Giới thiệu", "Referrals", "referrals"],
+        ["refunds", "Hoàn tiền", "Refund requests", "refund_requests"]
+      ];
+      var AB_STATUS_LABELS = {
+        new:["Mới","New"], proposal_sent:["Đã gửi báo giá","Proposal sent"], closed:["Đã đóng","Closed"],
+        pending:["Chờ xác nhận","Pending"], confirmed:["Đã xác nhận","Confirmed"], paid:["Đã thanh toán","Paid"],
+        cancelled:["Đã hủy","Cancelled"], completed:["Hoàn tất","Completed"],
+        requested:["Đã yêu cầu","Requested"], approved:["Đã duyệt","Approved"], denied:["Từ chối","Denied"], refunded:["Đã hoàn","Refunded"],
+        submitted:["Đã gửi","Submitted"], contacted:["Đã liên hệ","Contacted"], booked:["Đã đặt tour","Booked"], declined:["Từ chối","Declined"],
+        guest:["Khách","Guest"], admin:["Quản trị","Admin"]
+      };
+      function abBadge(status) {
+        var m = AB_STATUS_LABELS[status] || [status, status];
+        return '<span style="display:inline-block;padding:.1rem .5rem;border:1px solid var(--border);border-radius:999px;font-size:.8rem;">' + esc(al(m[0], m[1])) + "</span>";
+      }
+      function abOptions(current, list) {
+        return list.map(function (s) {
+          var m = AB_STATUS_LABELS[s] || [s, s];
+          return '<option value="' + s + '"' + (current === s ? " selected" : "") + ">" + esc(al(m[0], m[1])) + "</option>";
+        }).join("");
+      }
+      function wireAdminBackend() {
+        var host = document.getElementById("admin-backend");
+        if (!host) return;
+        var sb = sbClient();
+        if (!sb) { host.innerHTML = '<p class="dim">' + esc(al("Cần Supabase để quản lý đặt tour.", "Supabase is required for booking management.")) + "</p>"; return; }
+        sb.auth.getSession().then(function (r) {
+          var session = r.data && r.data.session;
+          if (!session) {
+            host.innerHTML = '<p class="dim">' + esc(al("Đăng nhập bằng tài khoản admin để quản lý đặt tour, yêu cầu và giới thiệu.", "Log in with an admin account to manage bookings, requests and referrals.")) + "</p>";
+            return;
+          }
+          sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle().then(function (pr) {
+            if (!pr.data || pr.data.role !== "admin") {
+              host.innerHTML = '<p class="dim">' + esc(al("Truy cập bị từ chối — chỉ quản trị viên mới quản lý đặt tour.", "Access denied — only admins manage bookings.")) + "</p>";
+              return;
+            }
+            abBuild(host, sb);
+          }, function () {
+            host.innerHTML = '<p class="dim">' + esc(al("Không tải được hồ sơ.", "Could not load the profile.")) + "</p>";
+          });
+        });
+      }
+      function abBuild(host, sb) {
+        var tabs = '<div class="admin-actions" style="margin:.4rem 0;" id="ab-tabs">' +
+          AB_TABS.map(function (t, i) {
+            return '<button type="button" class="btn btn-outline btn-small" data-abtab="' + t[0] + '"' + (i === 0 ? ' aria-pressed="true"' : "") + ">" + esc(al(t[1], t[2])) + "</button>";
+          }).join(" ") + "</div>" +
+          '<div id="ab-body"><p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p></div>";
+        host.innerHTML = '<details class="admin-group" open><summary>' + esc(al("Quản lý đặt tour & yêu cầu (admin)", "Booking & request management (admin)")) + "</summary>" + tabs + "</details>";
+        host.querySelectorAll("[data-abtab]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            host.querySelectorAll("[data-abtab]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+            abLoad(sb, b.getAttribute("data-abtab"));
+          });
+        });
+        abLoad(sb, "quotes");
+      }
+      function abLoad(sb, key) {
+        var body = document.getElementById("ab-body");
+        if (!body) return;
+        var def = AB_TABS.filter(function (t) { return t[0] === key; })[0];
+        if (!def) { body.innerHTML = ""; return; }
+        body.innerHTML = '<p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p>";
+        sb.from(def[3]).select("*").order("created_at", { ascending: false }).limit(100).then(function (res) {
+          if (res.error) { body.innerHTML = '<p class="dim">' + esc(al("Không tải được: ", "Could not load: ") + res.error.message) + "</p>"; return; }
+          var rows = res.data || [];
+          if (!rows.length) { body.innerHTML = '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>"; return; }
+          body.innerHTML = abRows(key, rows);
+          abWire(sb, key, body, rows);
+        }, function (e) {
+          body.innerHTML = '<p class="dim">' + esc(al("Lỗi: ", "Error: ") + (e && e.message ? e.message : String(e))) + "</p>";
+        });
+      }
+      function abRows(key, rows) {
+        if (key === "quotes") {
+          return rows.map(function (r) {
+            return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(r.name || "") + "</strong> · " + esc(r.email || "") + "</div>" +
+              '<div class="dim">' + esc(r.tour_slug || r.tour_id || "") + " · " + esc(r.preferred_date || "") + " · " + esc(String(r.guests || "")) + " " + esc(al("khách", "guests")) + "</div>" +
+              "<div>" + abBadge(r.status) + (r.message ? ' <span class="dim">' + esc(r.message) + "</span>" : "") + "</div>" +
+              '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-gold btn-small" data-abact="propose" data-id="' + esc(r.id) + '">' + esc(al("Tạo báo giá", "Make proposal")) + "</button>" +
+                (r.status === "closed"
+                  ? '<button type="button" class="btn btn-outline btn-small" data-abact="qstatus" data-id="' + esc(r.id) + '" data-status="new">' + esc(al("Mở lại", "Reopen")) + "</button>"
+                  : '<button type="button" class="btn btn-outline btn-small" data-abact="qstatus" data-id="' + esc(r.id) + '" data-status="closed">' + esc(al("Đóng", "Close")) + "</button>") +
+              "</div></div>";
+          }).join("");
+        }
+        if (key === "bookings") {
+          return rows.map(function (r) {
+            return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(r.tour_slug || "") + "</strong> · " + esc(r.date || "") + " · " + esc(String(r.guests || "")) + " " + esc(al("khách", "guests")) + "</div>" +
+              '<div class="dim">' + esc(al("Tổng", "Total")) + " " + esc(r.total == null ? "—" : String(r.total)) + " · " + esc(al("Đặt cọc", "Deposit")) + " " + esc(r.deposit_amount == null ? "—" : String(r.deposit_amount)) + (r.deposit_percent ? " (" + esc(String(r.deposit_percent)) + "%)" : "") + " · " + esc(al("Còn lại hạn", "Balance due")) + " " + esc(r.balance_due_date || "—") + "</div>" +
+              "<div>" + abBadge(r.status) + "</div>" +
+              '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;"><select data-abact="bstatus" data-id="' + esc(r.id) + '">' + abOptions(r.status, ["pending","confirmed","paid","cancelled","completed"]) + "</select>" +
+                '<button type="button" class="btn btn-outline btn-small" data-abact="bsave" data-id="' + esc(r.id) + '">' + esc(al("Cập nhật", "Update")) + "</button></div></div>";
+          }).join("");
+        }
+        if (key === "guests") {
+          return rows.map(function (r) {
+            return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(r.full_name || r.email || "") + "</strong> " + abBadge(r.role) + "</div>" +
+              '<div class="dim">' + esc(r.email || "") + (r.past_guest ? " · " + esc(al("khách cũ", "past guest")) : "") + "</div>" +
+              '<div style="margin-top:.4rem;"><button type="button" class="btn btn-outline btn-small" data-abact="gcanrefer" data-id="' + esc(r.id) + '" data-val="' + (r.can_refer ? "false" : "true") + '">' + esc(r.can_refer ? al("Bỏ quyền giới thiệu", "Revoke refer") : al("Cho phép giới thiệu", "Allow refer")) + "</button></div></div>";
+          }).join("");
+        }
+        if (key === "referrals") {
+          return rows.map(function (r) {
+            return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(r.nominee_name || "") + "</strong> · " + esc(r.nominee_email || "") + "</div>" +
+              "<div>" + abBadge(r.status) + "</div>" +
+              '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-outline btn-small" data-abact="ract" data-id="' + esc(r.id) + '" data-status="contacted">' + esc(al("Duyệt / Liên hệ", "Approve / contact")) + "</button>" +
+                '<button type="button" class="btn btn-outline btn-small" data-abact="ract" data-id="' + esc(r.id) + '" data-status="declined">' + esc(al("Từ chối", "Decline")) + "</button>" +
+              "</div></div>";
+          }).join("");
+        }
+        if (key === "refunds") {
+          return rows.map(function (r) {
+            return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(al("Yêu cầu hoàn tiền", "Refund")) + "</strong> #" + esc(String(r.id).slice(0, 8)) + "</div>" +
+              '<div class="dim">' + esc(r.reason || "") + "</div>" +
+              "<div>" + abBadge(r.status) + "</div>" +
+              '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;">' +
+                '<button type="button" class="btn btn-outline btn-small" data-abact="ract" data-id="' + esc(r.id) + '" data-status="approved">' + esc(al("Duyệt", "Approve")) + "</button>" +
+                '<button type="button" class="btn btn-outline btn-small" data-abact="ract" data-id="' + esc(r.id) + '" data-status="denied">' + esc(al("Từ chối", "Deny")) + "</button>" +
+              "</div></div>";
+          }).join("");
+        }
+        return "";
+      }
+      function abWire(sb, key, body, rows) {
+        function msg(t) {
+          var el = document.getElementById("ab-msg");
+          if (!el) { el = document.createElement("p"); el.id = "ab-msg"; el.className = "dim"; body.insertBefore(el, body.firstChild); }
+          el.textContent = t;
+        }
+        body.querySelectorAll('[data-abact="qstatus"]').forEach(function (b) {
+          b.addEventListener("click", function () {
+            sb.from("quote_requests").update({ status: b.getAttribute("data-status") }).eq("id", b.getAttribute("data-id")).then(function (res) {
+              msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật trạng thái yêu cầu.", "Quote status updated."));
+              if (!res.error) abLoad(sb, "quotes");
+            });
+          });
+        });
+        body.querySelectorAll('[data-abact="bsave"]').forEach(function (b) {
+          b.addEventListener("click", function () {
+            var id = b.getAttribute("data-id");
+            var sel = body.querySelector('[data-abact="bstatus"][data-id="' + id + '"]');
+            var newStatus = sel ? sel.value : "";
+            sb.from("bookings").update({ status: newStatus, updated_at: new Date().toISOString() }).eq("id", id).then(function (res) {
+              if (res.error) { msg(res.error.message || al("Lỗi", "Error")); return; }
+              msg(al("Đã cập nhật trạng thái đặt tour.", "Booking status updated."));
+              if (newStatus === "completed") {
+                var row = rows.filter(function (r) { return r.id === id; })[0];
+                if (row && row.guest_id) sb.from("profiles").update({ past_guest: true, can_refer: true }).eq("id", row.guest_id).then(function () {});
+              }
+              abLoad(sb, "bookings");
+            });
+          });
+        });
+        body.querySelectorAll('[data-abact="gcanrefer"]').forEach(function (b) {
+          b.addEventListener("click", function () {
+            sb.from("profiles").update({ can_refer: b.getAttribute("data-val") === "true" }).eq("id", b.getAttribute("data-id")).then(function (res) {
+              msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật quyền giới thiệu.", "Referral permission updated."));
+              if (!res.error) abLoad(sb, "guests");
+            });
+          });
+        });
+        body.querySelectorAll('[data-abact="ract"]').forEach(function (b) {
+          b.addEventListener("click", function () {
+            var id = b.getAttribute("data-id");
+            var status = b.getAttribute("data-status");
+            var table = key === "referrals" ? "referrals" : "refund_requests";
+            sb.from(table).update({ status: status }).eq("id", id).then(function (res) {
+              msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật.", "Updated."));
+              if (!res.error) abLoad(sb, key);
+            });
+          });
+        });
+        body.querySelectorAll('[data-abact="propose"]').forEach(function (b) {
+          b.addEventListener("click", function () {
+            var id = b.getAttribute("data-id");
+            var row = rows.filter(function (r) { return r.id === id; })[0];
+            if (row) abProposalForm(sb, body, row);
+          });
+        });
+      }
+      function abProposalForm(sb, body, row) {
+        var guestWarn = row.created_by ? "" : '<p class="dim">' + esc(al("Khách chưa đăng nhập — chưa liên kết được đặt tour (cần guest_id). Mời khách đăng nhập trước.", "Guest is not logged in — cannot link a booking (needs guest_id). Ask the guest to log in first.")) + "</p>";
+        body.innerHTML = '<div style="border:1px solid var(--border);padding:.8rem;">' +
+          '<div><strong>' + esc(al("Báo giá cho", "Proposal for")) + "</strong> " + esc(row.name || "") + " · " + esc(row.email || "") + "</div>" +
+          '<div class="field" style="margin:.5rem 0;"><label>' + esc(al("Tổng giá (CAD)", "Total (CAD)")) + '</label><input type="number" id="ab-total" min="0" step="0.01"></div>' +
+          '<div class="field" style="margin:.5rem 0;"><label>' + esc(al("% đặt cọc", "Deposit %")) + '</label><input type="number" id="ab-depct" min="0" max="100" step="1" value="30"></div>' +
+          '<div class="field" style="margin:.5rem 0;"><label>' + esc(al("Hạn còn lại", "Balance due date")) + '</label><input type="date" id="ab-baldate"></div>' +
+          '<div class="field" style="margin:.5rem 0;"><label>' + esc(al("Ghi chú (thời lượng/ngân sách)", "Note (duration/budget)")) + '</label><textarea id="ab-note" rows="3"></textarea></div>' +
+          guestWarn +
+          '<div style="margin-top:.5rem;display:flex;gap:.4rem;"><button type="button" class="btn btn-gold" id="ab-send">' + esc(al("Gửi báo giá", "Send proposal")) + "</button>" +
+          '<button type="button" class="btn btn-outline" id="ab-cancel">' + esc(al("Hủy", "Cancel")) + "</button></div>" +
+          '<p class="dim" id="ab-pmsg"></p></div>';
+        document.getElementById("ab-cancel").addEventListener("click", function () { abLoad(sb, "quotes"); });
+        document.getElementById("ab-send").addEventListener("click", function () {
+          var pm = document.getElementById("ab-pmsg");
+          var total = Number(document.getElementById("ab-total").value) || 0;
+          var depct = Number(document.getElementById("ab-depct").value) || 0;
+          var baldate = document.getElementById("ab-baldate").value || null;
+          if (!row.created_by) { pm.textContent = al("Không gửi được — khách chưa liên kết (guest_id).", "Cannot send — guest not linked (guest_id)."); return; }
+          var depamt = Math.round(total * depct) / 100;
+          sb.from("bookings").insert([{ guest_id: row.created_by, tour_slug: row.tour_slug || null, date: row.preferred_date || null, guests: row.guests || null, total: total, deposit_percent: depct, deposit_amount: depamt, balance_due_date: baldate, status: "confirmed", quote_request_id: row.id }]).select("id").single().then(function (res) {
+            if (res.error) { pm.textContent = res.error.message || al("Lỗi", "Error"); return; }
+            var bid = res.data && res.data.id;
+            sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
+              pm.textContent = r2.error ? (r2.error.message || al("Lỗi", "Error")) : al("Đã gửi báo giá và tạo đặt tour.", "Proposal sent and booking created.");
+              setTimeout(function () { abLoad(sb, "quotes"); }, 800);
+            });
+          });
+        });
       }
       function wireAdmin() {
         var root = document.getElementById("admin-root");
@@ -3032,7 +3253,7 @@
         } else if (head === "my-trips") {
           currentPageKey = "my-trips"; html = viewMyTrips(); wire = wireMyTrips;
         } else if (head === "admin") {
-          currentPageKey = "admin"; html = viewAdmin(); wire = wireAdmin;
+          currentPageKey = "admin"; html = viewAdmin(); wire = function () { wireAdmin(); wireAdminBackend(); };
         } else {
           currentPageKey = "home"; html = viewHome(); wire = wireHome;
         }
