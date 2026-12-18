@@ -1,4 +1,7 @@
 # Raw source/provenance artifacts (large, re-downloadable via SHA256 in order)
-_source/*.html
-_source/flight_script.txt
+_source/
+# Dev/pipeline files - kept locally, NOT part of the published site
+tools/
+task.md
+project.json
 __pycache__/
