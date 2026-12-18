@@ -2791,7 +2791,7 @@
         });
       }
       function abProposalForm(sb, body, row) {
-        var guestWarn = row.created_by ? "" : '<p class="dim">' + esc(al("Khách chưa đăng nhập — chưa liên kết được đặt tour (cần guest_id). Mời khách đăng nhập trước.", "Guest is not logged in — cannot link a booking (needs guest_id). Ask the guest to log in first.")) + "</p>";
+        var guestWarn = row.created_by ? "" : '<p class="dim">' + esc(al("Khách chưa đăng nhập — báo giá sẽ lưu tên/email của khách (cần chạy fix-anon-booking.sql).", "Guest not logged in — proposal will save the guest name/email (run fix-anon-booking.sql).")) + "</p>";
         body.innerHTML = '<div style="border:1px solid var(--border);padding:.8rem;">' +
           '<div><strong>' + esc(al("Báo giá cho", "Proposal for")) + "</strong> " + esc(row.name || "") + " · " + esc(row.email || "") + "</div>" +
           '<div class="field" style="margin:.5rem 0;"><label>' + esc(al("Tổng giá (CAD)", "Total (CAD)")) + '</label><input type="number" id="ab-total" min="0" step="0.01"></div>' +
@@ -2808,9 +2808,11 @@
           var total = Number(document.getElementById("ab-total").value) || 0;
           var depct = Number(document.getElementById("ab-depct").value) || 0;
           var baldate = document.getElementById("ab-baldate").value || null;
-          if (!row.created_by) { pm.textContent = al("Không gửi được — khách chưa liên kết (guest_id).", "Cannot send — guest not linked (guest_id)."); return; }
           var depamt = Math.round(total * depct) / 100;
-          sb.from("bookings").insert([{ guest_id: row.created_by, tour_slug: row.tour_slug || null, date: row.preferred_date || null, guests: row.guests || null, total: total, deposit_percent: depct, deposit_amount: depamt, balance_due_date: baldate, status: "confirmed", quote_request_id: row.id }]).select("id").single().then(function (res) {
+          var booking = { tour_slug: row.tour_slug || null, date: row.preferred_date || null, guests: row.guests || null, total: total, deposit_percent: depct, deposit_amount: depamt, balance_due_date: baldate, status: "confirmed", quote_request_id: row.id };
+          if (row.created_by) { booking.guest_id = row.created_by; }
+          else { booking.guest_id = null; booking.guest_name = row.name || null; booking.guest_email = row.email || null; }
+          sb.from("bookings").insert([booking]).select("id").single().then(function (res) {
             if (res.error) { pm.textContent = res.error.message || al("Lỗi", "Error"); return; }
             var bid = res.data && res.data.id;
             sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
@@ -3056,6 +3058,30 @@
           };
           reader.readAsDataURL(file);
         }
+        function dataUrlToBlob(dataUrl) {
+          var parts = String(dataUrl).split(",");
+          var mime = (parts[0].match(/data:([^;]+)/) || [, "image/jpeg"])[1];
+          var bin = atob(parts[1] || "");
+          var arr = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          return new Blob([arr], { type: mime });
+        }
+        function uploadToStorage(sb, blob, kind) {
+          return new Promise(function (resolve) {
+            if (!sb || !blob) { resolve(null); return; }
+            var ext = blob.type === "image/png" ? "png" : "jpg";
+            var path = "uploads/" + kind + "-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext;
+            try {
+              sb.storage.from("tour-photos").upload(path, blob, { contentType: blob.type || "image/jpeg" })
+                .then(function (res) {
+                  if (res.error) { resolve(null); return; }
+                  var pub = sb.storage.from("tour-photos").getPublicUrl(path);
+                  resolve((pub && pub.data && pub.data.publicUrl) || null);
+                })
+                .catch(function () { resolve(null); });
+            } catch (e) { resolve(null); }
+          });
+        }
         function handleUpload(el) {
           var kind = el.dataset.upload;
           var index = Number(el.dataset.index);
@@ -3080,20 +3106,24 @@
             }
             processPhoto(files[i], isLogo ? 1024 : 1920, isLogo, function (dataUrl, problem) {
               if (problem) { problems.push(problem); next(i + 1); return; }
-              if (kind === "logo") SITE.logo = dataUrl;
-              else if (kind === "site") SITE[key] = dataUrl;
-              else if (kind === "season") SEASON_IMGS[key] = dataUrl;
-              else if (kind === "slide") HOME_SLIDES[index].src = dataUrl;
-              else if (kind === "slides-add") {
-                var caption = files[i].name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
-                HOME_SLIDES.push({ src: dataUrl, vi: caption, en: caption });
-              }
-              else if (kind === "tour-cover") TOURS[index].img = dataUrl;
-              else if (kind === "tour-gallery-photo") TOURS[index].gallery[Number(el.dataset.photo)] = dataUrl;
-              else if (kind === "tour-gallery-add") TOURS[index].gallery.push(dataUrl);
-              else if (kind === "testi") TESTIMONIALS[index].photo = dataUrl;
-              added += 1;
-              next(i + 1);
+              var sb = sbClient();
+              uploadToStorage(sb, dataUrlToBlob(dataUrl), kind).then(function (publicUrl) {
+                var value = publicUrl || dataUrl;
+                if (kind === "logo") SITE.logo = value;
+                else if (kind === "site") SITE[key] = value;
+                else if (kind === "season") SEASON_IMGS[key] = value;
+                else if (kind === "slide") HOME_SLIDES[index].src = value;
+                else if (kind === "slides-add") {
+                  var caption = files[i].name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim();
+                  HOME_SLIDES.push({ src: value, vi: caption, en: caption });
+                }
+                else if (kind === "tour-cover") TOURS[index].img = value;
+                else if (kind === "tour-gallery-photo") TOURS[index].gallery[Number(el.dataset.photo)] = value;
+                else if (kind === "tour-gallery-add") TOURS[index].gallery.push(value);
+                else if (kind === "testi") TESTIMONIALS[index].photo = value;
+                added += 1;
+                next(i + 1);
+              });
             });
           })(0);
         }
