@@ -291,6 +291,19 @@ drop policy if exists "tour_photos_admin_delete" on storage.objects;
 create policy "tour_photos_admin_delete" on storage.objects
   for delete using (bucket_id = 'tour-photos' and public.is_admin());
 
+-- ============ TABLE-LEVEL GRANTS (required for API roles; RLS still filters rows) ============
+-- Without these, anon/authenticated hit "permission denied for table" (42501) even with RLS policies.
+grant usage on schema public to anon, authenticated, service_role;
+
+-- Public content: readable by guests and logged-in users.
+grant select on public.tours, public.testimonials, public.settings, public.page_content to anon, authenticated;
+
+-- Quote requests: guests (anon) and logged-in users may submit.
+grant insert on public.quote_requests to anon, authenticated;
+
+-- Logged-in users + admin: full table access (RLS policies above enforce row-level access).
+grant all on all tables in schema public to authenticated, service_role;
+
 -- ============ SEED (structural only — no invented content) ============
 insert into public.settings (key, value) values
   ('site', '{"lang":"vi"}'::jsonb)

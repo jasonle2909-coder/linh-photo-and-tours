@@ -15,7 +15,7 @@
 // ============================================================================
 
 const SUPABASE_URL = "https://mpilqsbdndwowstzxkit.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "***";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_U6Q_H1Uer2kvGU1Y_4IcXA_W-RwMe1Q";
 
 // Create the Supabase client. Requires window.supabase (CDN script above).
 function createClient() {

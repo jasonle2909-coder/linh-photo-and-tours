@@ -470,6 +470,7 @@
           <a class="tx-sm" href="#/testimonials" data-i18n="testimonials">Cảm nhận khách hàng</a>
         </nav>
         <div class="header-right">
+          <span id="auth-zone" class="auth-zone"></span>
           <div class="lang-toggle" role="group" aria-label="Language">
             <button type="button" class="tx-xs" id="lang-vi" aria-label="Switch language to VI">VI</button>
             <button type="button" class="tx-xs" id="lang-en" aria-label="Switch language to EN">EN</button>
@@ -503,6 +504,10 @@
       </div>
     </footer>
 
+    <!-- supabase-js via CDN. Pin an exact version + add integrity="sha384-..."
+         crossorigin="anonymous" (SRI) when this is deployed in Part H. -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="backend/config.js"></script>
     <script>
       "use strict";
       /* ---------- Copy: Vietnamese (primary) and English, as on the main site ---------- */
@@ -2015,9 +2020,16 @@
           lines.push(t.reqHeard + ": " + heardLabel(val("b-heard")));
           var text = lines.join("\n");
           var result = document.getElementById("book-result");
-          result.innerHTML = sendPanel(t.emailSubject, text, t.quoteSentTitle, t.quoteSent);
-          wireCopy(text);
-          result.scrollIntoView({ behavior: "smooth", block: "start" });
+          // innerHTML below is safe: banner text runs through esc(); sendPanel is pre-existing.
+          var row = buildQuoteRow();
+          saveQuoteRequest(row).then(function (saved) {
+            var banner = saved
+              ? '<div class="notice"><p class="tx-base accent-c">' + esc(t.savedSuccess) + "</p></div>"
+              : '<div class="notice"><p class="tx-base">' + esc(t.saveOffline) + "</p></div>";
+            result.innerHTML = banner + sendPanel(t.emailSubject, text, t.quoteSentTitle, t.quoteSent);
+            wireCopy(text);
+            result.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
         });
       }
 
@@ -3029,9 +3041,129 @@
         window.scrollTo(0, 0);
       }
       window.addEventListener("hashchange", render);
+      /* ---------- Supabase wiring (Part D) ----------
+         Book Now saves to quote_requests (anon insert, RLS-enforced); email
+         magic-link login. Publishable key is public-safe. i18n merged in.
+         All innerHTML content is escaped via esc() — no raw untrusted HTML. */
+      Object.assign(DICTS.vi, {
+        login: "Đăng nhập", logout: "Đăng xuất", emailPlaceholder: "Email của bạn",
+        sendLink: "Gửi liên kết", checkEmail: "Kiểm tra email của bạn để đăng nhập.",
+        savedSuccess: "Đã lưu yêu cầu của bạn. Linh sẽ liên lạc sớm.",
+        saveOffline: "Không lưu được tự động — hãy gửi yêu cầu bên dưới.",
+        emailRequired: "Nhập email của bạn."
+      });
+      Object.assign(DICTS.en, {
+        login: "Log in", logout: "Log out", emailPlaceholder: "Your email",
+        sendLink: "Send link", checkEmail: "Check your email to sign in.",
+        savedSuccess: "Your request is saved. Linh will contact you soon.",
+        saveOffline: "Couldn't auto-save — please send your request below.",
+        emailRequired: "Enter your email."
+      });
+
+      function sbClient() {
+        if (window.LinhSupabase && typeof window.LinhSupabase.createClient === "function") {
+          if (!window.__linhSb) {
+            try { window.__linhSb = window.LinhSupabase.createClient(); }
+            catch (e) { return null; }
+          }
+          return window.__linhSb;
+        }
+        return null;
+      }
+
+      function buildQuoteRow() {
+        function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ""; }
+        var extra = [];
+        if (val("b-duration")) extra.push("Duration: " + val("b-duration"));
+        if (val("b-budget")) extra.push("Budget: " + val("b-budget"));
+        if (val("b-special")) extra.push("Notes: " + val("b-special"));
+        if (val("b-whatsapp")) extra.push("WhatsApp: " + val("b-whatsapp"));
+        if (val("b-messenger")) extra.push("Messenger: " + val("b-messenger"));
+        var dest = val("b-destination");
+        return {
+          name: val("b-name"),
+          email: val("b-email"),
+          phone: val("b-phone") || null,
+          tour_slug: val("b-tour") || null,
+          preferred_date: val("b-date") || null,
+          guests: val("b-guests") ? Number(val("b-guests")) : null,
+          message: (dest ? "Tour: " + dest + "\n" : "") + extra.join("\n"),
+          heard_from: val("b-heard") || null
+        };
+      }
+
+      function saveQuoteRequest(row) {
+        try {
+          var sb = sbClient();
+          if (!sb) return Promise.resolve(false);
+          return sb.from("quote_requests").insert([row]).then(
+            function (res) { return !res.error; },
+            function () { return false; }
+          );
+        } catch (e) { return Promise.resolve(false); }
+      }
+
+      function renderAuth() {
+        var zone = document.getElementById("auth-zone");
+        if (!zone) return;
+        var sb = sbClient();
+        if (!sb) { zone.innerHTML = ""; return; }
+        sb.auth.getSession().then(function (r) {
+          var session = r && r.data && r.data.session;
+          var user = session ? session.user : null;
+          if (user) {
+            zone.innerHTML =
+              '<span class="tx-xs" style="margin-right:.5rem;">' + esc(user.email || "") + "</span>" +
+              '<button type="button" class="btn btn-header tx-sm" id="auth-logout">' + esc(d().logout) + "</button>";
+            var lo = document.getElementById("auth-logout");
+            if (lo) lo.addEventListener("click", function () {
+              sb.auth.signOut().then(function () { renderAuth(); });
+            });
+          } else {
+            zone.innerHTML =
+              '<button type="button" class="btn btn-header tx-sm" id="auth-login">' + esc(d().login) + "</button>";
+            var li = document.getElementById("auth-login");
+            if (li) li.addEventListener("click", showLogin);
+          }
+        });
+      }
+
+      function showLogin() {
+        var zone = document.getElementById("auth-zone");
+        if (!zone) return;
+        zone.innerHTML =
+          '<input class="inp tx-xs" id="auth-email" type="email" style="width:170px;margin-right:.4rem;" placeholder="' + esc(d().emailPlaceholder) + '">' +
+          '<button type="button" class="btn btn-header tx-sm" id="auth-send">' + esc(d().sendLink) + "</button>" +
+          '<span class="tx-xs" id="auth-msg" style="margin-left:.5rem;"></span>';
+        var send = document.getElementById("auth-send");
+        if (send) send.addEventListener("click", function () {
+          var emailEl = document.getElementById("auth-email");
+          var msg = document.getElementById("auth-msg");
+          var email = emailEl ? emailEl.value.trim() : "";
+          if (!email) { if (msg) msg.textContent = d().emailRequired; return; }
+          var sb = sbClient();
+          if (!sb) { if (msg) msg.textContent = d().saveOffline; return; }
+          sb.auth.signInWithOtp({
+            email: email,
+            options: { emailRedirectTo: window.location.origin + window.location.pathname }
+          }).then(function (res) {
+            if (res.error) { if (msg) msg.textContent = res.error.message; return; }
+            zone.innerHTML = '<span class="tx-xs">' + esc(d().checkEmail) + "</span>";
+          }, function (e) { if (msg) msg.textContent = String(e); });
+        });
+      }
+
+      function initAuth() {
+        var sb = sbClient();
+        if (!sb) return;
+        try { sb.auth.onAuthStateChange(function () { renderAuth(); }); } catch (e) {}
+        renderAuth();
+      }
+
       DEFAULT_SETTINGS = JSON.stringify(exportSettings());
       applyChrome();
       render();
+      initAuth();
     </script>
   </body>
 </html>
