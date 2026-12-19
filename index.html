@@ -509,7 +509,6 @@
           <a href="#/about" data-i18n="about"></a>
           <a href="#/testimonials" data-i18n="testimonials"></a>
           <span id="footer-fb"></span>
-          <a href="#/admin">Admin</a>
         </div>
       </div>
     </footer>
@@ -2569,6 +2568,10 @@
             '<button type="button" class="btn btn-outline" data-action="reset" id="admin-reset">' + esc(al("Đặt lại mặc định", "Reset to defaults")) + "</button>" +
             '<span class="admin-status" id="admin-status">' + esc(adminStatusMsg) + "</span>" +
           "</div>" +
+          '<div class="admin-actions" style="margin-top:.4rem;">' +
+            '<button type="button" class="btn btn-outline btn-small" id="admin-nav-backend">' + esc(al("Đặt chỗ & yêu cầu", "Booking & requests")) + "</button>" +
+            '<button type="button" class="btn btn-outline btn-small" id="admin-nav-content">' + esc(al("Nội dung trang", "Page Content")) + "</button>" +
+          "</div>" +
 
           '<div id="admin-backend" style="margin-top:1.2rem;"></div>' +
 
@@ -2616,7 +2619,7 @@
             '<p style="margin:1rem 0 0;"><button type="button" class="btn btn-green btn-small" data-action="add-testi">' +
             esc(al("Thêm cảm nhận", "Add a testimonial")) + "</button></p></details>" +
 
-          '<details class="admin-group"><summary>' + esc(al("Nội dung mọi trang (tiêu đề & chữ, VI/EN)", "All page content (headers & text, VI/EN)")) + "</summary>" +
+          '<details class="admin-group" id="admin-content"><summary>' + esc(al("Nội dung mọi trang (tiêu đề & chữ, VI/EN)", "All page content (headers & text, VI/EN)")) + "</summary>" +
             '<div class="field" style="margin:.6rem 0 0;"><label for="admin-search">' + esc(al("Tìm nội dung", "Search content")) + "</label>" +
             '<input type="text" id="admin-search" placeholder="' + esc(al("Gõ để lọc…", "Type to filter…")) + '"></div>' +
             contentHtml + "</details>" +
@@ -3306,7 +3309,7 @@
         } else if (head === "my-trips") {
           currentPageKey = "my-trips"; html = viewMyTrips(); wire = wireMyTrips;
         } else if (head === "admin") {
-          currentPageKey = "admin"; html = viewAdmin(); wire = function () { wireAdmin(); wireAdminBackend(); };
+          currentPageKey = "admin"; html = adminGateHtml(); wire = function () { wireAdminGate(); };
         } else {
           currentPageKey = "home"; html = viewHome(); wire = wireHome;
         }
@@ -3401,6 +3404,76 @@
         } catch (e) { return Promise.resolve(false); }
       }
 
+      /* ---------- Admin gate: #/admin needs an admin-role session ----------
+         Not logged in -> login prompt (inline email + Send link). Logged-in
+         non-admin -> access denied. Admin -> full editor. Role comes from
+         profiles.role; RLS still enforces everything server-side. */
+      var AUTH = { user: null, role: null, checked: false };
+      function isAdminRoute() { return (location.hash || "").indexOf("#/admin") === 0; }
+      function refreshAuthState() {
+        var sb = sbClient();
+        if (!sb) { AUTH.user = null; AUTH.role = null; return Promise.resolve(); }
+        return sb.auth.getSession().then(function (r) {
+          var session = r && r.data && r.data.session;
+          AUTH.user = session ? session.user : null;
+          AUTH.role = null;
+          if (!AUTH.user) return;
+          return sb.from("profiles").select("role").eq("id", AUTH.user.id).maybeSingle().then(function (pr) {
+            AUTH.role = (pr && pr.data && pr.data.role) || "guest";
+          }, function () { AUTH.role = "guest"; });
+        }, function () { AUTH.user = null; AUTH.role = null; });
+      }
+      function adminGateHtml() {
+        if (!AUTH.checked) {
+          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
+            '<p class="dim">' + esc(al("Đang kiểm tra quyền truy cập…", "Checking access…")) + "</p></div>";
+        }
+        if (!AUTH.user) {
+          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
+            '<p class="dim">' + esc(al("Vui lòng đăng nhập bằng tài khoản quản trị để truy cập trang này.", "Please log in with an admin account to access this page.")) + "</p>" +
+            '<div class="upload-row" style="margin-top:.8rem;">' +
+            '<input class="inp tx-sm" id="gate-email" type="email" style="width:220px;" placeholder="' + esc(d().emailPlaceholder) + '">' +
+            '<button type="button" class="btn btn-gold" id="gate-send">' + esc(d().sendLink) + "</button>" +
+            '<span class="tx-xs" id="gate-msg" style="margin-left:.5rem;"></span></div></div>';
+        }
+        if (AUTH.role === "admin") return viewAdmin();
+        return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
+          '<p class="dim">' + esc(al("Tài khoản này không có quyền truy cập trang quản trị.", "This account does not have access to the admin page.")) + "</p></div>";
+      }
+      function wireAdminGate() {
+        var send = document.getElementById("gate-send");
+        if (!send) {
+          if (AUTH.checked && AUTH.user && AUTH.role === "admin") { wireAdmin(); wireAdminBackend(); wireAdminNav(); }
+          return;
+        }
+        send.addEventListener("click", function () {
+          var emailEl = document.getElementById("gate-email");
+          var msg = document.getElementById("gate-msg");
+          var email = emailEl ? emailEl.value.trim() : "";
+          if (!email) { if (msg) msg.textContent = d().emailRequired; return; }
+          var sb = sbClient();
+          if (!sb) { if (msg) msg.textContent = d().saveOffline; return; }
+          var redirect = window.location.origin + window.location.pathname + (isAdminRoute() ? "#/admin" : "");
+          sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: redirect } }).then(function (res) {
+            if (res.error) { if (msg) msg.textContent = res.error.message; return; }
+            var zone = document.getElementById("admin-gate");
+            if (zone) zone.innerHTML = '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1><p class="dim">' + esc(d().checkEmail) + "</p>";
+          }, function (e) { if (msg) msg.textContent = String(e); });
+        });
+      }
+      function wireAdminNav() {
+        var nb = document.getElementById("admin-nav-backend");
+        if (nb) nb.addEventListener("click", function () {
+          var el = document.getElementById("admin-backend");
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        var nc = document.getElementById("admin-nav-content");
+        if (nc) nc.addEventListener("click", function () {
+          var el = document.getElementById("admin-content");
+          if (el) { el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+        });
+      }
+
       function renderAuth() {
         var zone = document.getElementById("auth-zone");
         if (!zone) return;
@@ -3413,6 +3486,7 @@
             zone.innerHTML =
               '<span class="tx-xs auth-email" style="margin-right:.5rem;">' + esc(user.email || "") + "</span>" +
               '<a class="tx-xs" href="#/my-trips" style="margin-right:.5rem;">' + esc(d().myTrips) + "</a>" +
+              (AUTH.role === "admin" ? '<a class="tx-xs" href="#/admin" style="margin-right:.5rem;">' + esc(al("Quản trị", "Admin")) + "</a>" : "") +
               '<button type="button" class="btn btn-header tx-sm" id="auth-logout">' + esc(d().logout) + "</button>";
             var lo = document.getElementById("auth-logout");
             if (lo) lo.addEventListener("click", function () {
@@ -3454,9 +3528,20 @@
 
       function initAuth() {
         var sb = sbClient();
-        if (!sb) return;
-        try { sb.auth.onAuthStateChange(function () { renderAuth(); }); } catch (e) {}
-        renderAuth();
+        if (!sb) { AUTH.checked = true; return; }
+        try { sb.auth.onAuthStateChange(function () {
+          renderAuth();
+          refreshAuthState().then(function () {
+            AUTH.checked = true;
+            renderAuth();
+            if (isAdminRoute()) render();
+          });
+        }); } catch (e) {}
+        refreshAuthState().then(function () {
+          AUTH.checked = true;
+          renderAuth();
+          if (isAdminRoute()) render();
+        });
       }
 
       /* ---------- My Trips + Referrals (Part E) ----------
