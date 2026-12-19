@@ -3409,6 +3409,8 @@
          non-admin -> access denied. Admin -> full editor. Role comes from
          profiles.role; RLS still enforces everything server-side. */
       var AUTH = { user: null, role: null, checked: false };
+      var GATE_SHOW_ERR = false;
+      var AUTH_RETURN_DONE = false;
       function isAdminRoute() { return (location.hash || "").indexOf("#/admin") === 0; }
       function refreshAuthState() {
         var sb = sbClient();
@@ -3423,13 +3425,46 @@
           }, function () { AUTH.role = "guest"; });
         }, function () { AUTH.user = null; AUTH.role = null; });
       }
+      /* Magic-link return: Supabase implicit flow puts session tokens in the URL
+         fragment (#access_token=...), which collides with hash routing. The gate
+         therefore redirects to ?next=admin (no hash in emailRedirectTo); here we
+         clean the URL and route once the session is resolved. Tokens are never
+         logged or printed. */
+      function applyAuthReturn() {
+        var next = "";
+        try { next = new URLSearchParams(location.search || "").get("next") || ""; } catch (e) {}
+        if (next !== "admin") {
+          var h = location.hash || "";
+          if (h.indexOf("access_token=") >= 0 || h.indexOf("refresh_token=") >= 0) {
+            history.replaceState(null, "", window.location.pathname);
+          }
+          return;
+        }
+        if (AUTH_RETURN_DONE) return;
+        if (AUTH.user) {
+          AUTH_RETURN_DONE = true;
+          GATE_SHOW_ERR = false;
+          history.replaceState(null, "", window.location.pathname + "#/admin");
+          render();
+          return;
+        }
+        if (AUTH.checked) {
+          AUTH_RETURN_DONE = true;
+          GATE_SHOW_ERR = true;
+          history.replaceState(null, "", window.location.pathname + "#/admin");
+          render();
+        }
+      }
       function adminGateHtml() {
         if (!AUTH.checked) {
           return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
             '<p class="dim">' + esc(al("Đang kiểm tra quyền truy cập…", "Checking access…")) + "</p></div>";
         }
         if (!AUTH.user) {
-          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
+          var errHtml = GATE_SHOW_ERR
+            ? '<p class="dim" style="margin:0 0 .5rem;">' + esc(al("Không đăng nhập được — liên kết có thể đã hết hạn hoặc không hợp lệ. Hãy yêu cầu liên kết mới bên dưới.", "Couldn't sign in — the link may have expired or is invalid. Please request a new link below.")) + "</p>"
+            : "";
+          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' + errHtml +
             '<p class="dim">' + esc(al("Vui lòng đăng nhập bằng tài khoản quản trị để truy cập trang này.", "Please log in with an admin account to access this page.")) + "</p>" +
             '<div class="upload-row" style="margin-top:.8rem;">' +
             '<input class="inp tx-sm" id="gate-email" type="email" style="width:220px;" placeholder="' + esc(d().emailPlaceholder) + '">' +
@@ -3453,7 +3488,7 @@
           if (!email) { if (msg) msg.textContent = d().emailRequired; return; }
           var sb = sbClient();
           if (!sb) { if (msg) msg.textContent = d().saveOffline; return; }
-          var redirect = window.location.origin + window.location.pathname + (isAdminRoute() ? "#/admin" : "");
+          var redirect = window.location.origin + window.location.pathname + "?next=admin";
           sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: redirect } }).then(function (res) {
             if (res.error) { if (msg) msg.textContent = res.error.message; return; }
             var zone = document.getElementById("admin-gate");
@@ -3534,6 +3569,7 @@
           refreshAuthState().then(function () {
             AUTH.checked = true;
             renderAuth();
+            applyAuthReturn();
             if (isAdminRoute()) render();
           });
         }); } catch (e) {}
