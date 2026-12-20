@@ -2717,20 +2717,25 @@
           });
         });
       }
+      // order-20261220-102952: keep the active admin tab in module state so an
+      // auth-event re-render (onAuthStateChange -> render -> wireAdminBackend ->
+      // abBuild) does not reset the view back to Dashboard.
+      var AB_ACTIVE_TAB = "dashboard";
       function abBuild(host, sb) {
         var tabs = '<div class="admin-actions" style="margin:.4rem 0;" id="ab-tabs">' +
-          AB_TABS.map(function (t, i) {
-            return '<button type="button" class="btn btn-outline btn-small" data-abtab="' + t[0] + '"' + (i === 0 ? ' aria-pressed="true"' : "") + ">" + esc(al(t[1], t[2])) + "</button>";
+          AB_TABS.map(function (t) {
+            return '<button type="button" class="btn btn-outline btn-small" data-abtab="' + t[0] + '"' + (t[0] === AB_ACTIVE_TAB ? ' aria-pressed="true"' : "") + ">" + esc(al(t[1], t[2])) + "</button>";
           }).join(" ") + "</div>" +
           '<div id="ab-body"><p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p></div>";
         host.innerHTML = '<details class="admin-group" open><summary>' + esc(al("Quản lý đặt tour & yêu cầu (admin)", "Booking & request management (admin)")) + "</summary>" + tabs + "</details>";
         host.querySelectorAll("[data-abtab]").forEach(function (b) {
           b.addEventListener("click", function () {
+            AB_ACTIVE_TAB = b.getAttribute("data-abtab");
             host.querySelectorAll("[data-abtab]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
             abLoad(sb, b.getAttribute("data-abtab"));
           });
         });
-        abLoad(sb, "dashboard");
+        abLoad(sb, AB_ACTIVE_TAB);
       }
       // ===== Admin Dashboard (Part B): real metrics from existing tables; admin-only; no fake stats. =====
       function abCard(label, value, sub) {
@@ -2842,6 +2847,13 @@
       function abLoad(sb, key) {
         var body = document.getElementById("ab-body");
         if (!body) return;
+        // Single source of truth: every refresh path (tab click, post-action
+        // reload, auth-event rebuild) keeps the active tab state + highlight in sync.
+        var valid = key === "dashboard" || AB_TABS.some(function (t) { return t[0] === key; });
+        if (valid) {
+          AB_ACTIVE_TAB = key;
+          document.querySelectorAll("[data-abtab]").forEach(function (x) { x.setAttribute("aria-pressed", x.getAttribute("data-abtab") === key ? "true" : "false"); });
+        }
         if (key === "dashboard") { abDashboard(sb, body); return; }
         var def = AB_TABS.filter(function (t) { return t[0] === key; })[0];
         if (!def) { body.innerHTML = ""; return; }
