@@ -2665,13 +2665,43 @@
           return '<option value="' + s + '"' + (current === s ? " selected" : "") + ">" + esc(al(m[0], m[1])) + "</option>";
         }).join("");
       }
+      // ===== Session recovery for admin backend (order-20261220-095246) =====
+      // supabase-js sends Authorization: Bearer <access_token>; an empty/missing token
+      // falls back to the apikey, so PostgREST sees role=anon and returns
+      // "permission denied for table bookings" (42501) even though the header shows a
+      // logged-in admin (session.user exists while access_token is empty/expired).
+      // Recover via refreshSession() before admin queries; re-login if unusable.
+      function ensureAdminSession() {
+        var sb = sbClient();
+        if (!sb) return Promise.resolve(null);
+        return sb.auth.getSession().then(function (r) {
+          var s = r && r.data && r.data.session;
+          if (s && s.access_token) return s;
+          return sb.auth.refreshSession().then(function (r2) {
+            var s2 = r2 && r2.data && r2.data.session;
+            if (s2 && s2.access_token) { refreshAuthState(); return s2; }
+            return null;
+          }, function () { return null; });
+        }, function () { return null; });
+      }
+      // Map anon-role/permission errors to a clear re-login prompt instead of raw 42501.
+      function adminSessionError(msg) {
+        var m = String(msg || "");
+        if (/permission denied|JWT expired|invalid claim/i.test(m)) {
+          var sb = sbClient();
+          if (sb) sb.auth.signOut();
+          AUTH.user = null; AUTH.role = null; AUTH.checked = true;
+          if (typeof render === "function") render();
+          return al("Phiên đăng nhập không hợp lệ hoặc đã hết hạn — vui lòng đăng nhập lại bên dưới.", "Your session is invalid or expired — please log in again below.");
+        }
+        return null;
+      }
       function wireAdminBackend() {
         var host = document.getElementById("admin-backend");
         if (!host) return;
         var sb = sbClient();
         if (!sb) { host.innerHTML = '<p class="dim">' + esc(al("Cần Supabase để quản lý đặt tour.", "Supabase is required for booking management.")) + "</p>"; return; }
-        sb.auth.getSession().then(function (r) {
-          var session = r.data && r.data.session;
+        ensureAdminSession().then(function (session) {
           if (!session) {
             host.innerHTML = '<p class="dim">' + esc(al("Đăng nhập bằng tài khoản admin để quản lý đặt tour, yêu cầu và giới thiệu.", "Log in with an admin account to manage bookings, requests and referrals.")) + "</p>";
             return;
@@ -2735,7 +2765,9 @@
         ]).then(function (rs) {
           var newQ = rs[0], propQ = rs[1], bk = rs[2], ref = rs[3], rf = rs[4], guests = rs[5], past = rs[6], elog = rs[7];
           if (newQ.error || propQ.error || bk.error || ref.error || rf.error || guests.error) {
-            body.innerHTML = '<p class="dim">' + esc(al("Không tải được dữ liệu bảng điều khiển.", "Could not load dashboard data.")) + "</p>";
+            var dashErr = (bk && bk.error && bk.error.message) || (newQ && newQ.error && newQ.error.message) || "";
+            var se = adminSessionError(dashErr);
+            body.innerHTML = '<p class="dim">' + esc(se ? se : al("Không tải được dữ liệu bảng điều khiển.", "Could not load dashboard data.")) + "</p>";
             return;
           }
           var newRows = newQ.data || [], bookings = bk.data || [], referrals = ref.data || [], refunds = rf.data || [];
@@ -2815,7 +2847,7 @@
         if (!def) { body.innerHTML = ""; return; }
         body.innerHTML = '<p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p>";
         sb.from(def[3]).select("*").order("created_at", { ascending: false }).limit(100).then(function (res) {
-          if (res.error) { body.innerHTML = '<p class="dim">' + esc(al("Không tải được: ", "Could not load: ") + res.error.message) + "</p>"; return; }
+          if (res.error) { var se = adminSessionError(res.error.message); body.innerHTML = '<p class="dim">' + esc(se ? se : al("Không tải được: ", "Could not load: ") + res.error.message) + "</p>"; return; }
           var rows = res.data || [];
           if (!rows.length) { body.innerHTML = '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>"; return; }
           body.innerHTML = abRows(key, rows);
@@ -2957,7 +2989,7 @@
           if (row.created_by) { booking.guest_id = row.created_by; }
           else { booking.guest_id = null; booking.guest_name = row.name || null; booking.guest_email = row.email || null; }
           sb.from("bookings").insert([booking]).select("id").single().then(function (res) {
-            if (res.error) { pm.textContent = res.error.message || al("Lỗi", "Error"); return; }
+            if (res.error) { var se = adminSessionError(res.error.message); pm.textContent = se || res.error.message || al("Lỗi", "Error"); return; }
             var bid = res.data && res.data.id;
             pm.textContent = al("Đã tạo đặt tour. Đang gửi email báo giá…", "Booking created. Sending proposal email…");
             sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
