@@ -2684,17 +2684,31 @@
           }, function () { return null; });
         }, function () { return null; });
       }
-      // Map anon-role/permission errors to a clear re-login prompt instead of raw 42501.
+      // order-20261220-104743: side-effect-free classifier ONLY. Never signOut here —
+      // action errors (proposal insert etc.) can be RLS/FK/column issues, not session
+      // issues; signing out kicked the admin to the login gate and hid the raw cause.
       function adminSessionError(msg) {
         var m = String(msg || "");
         if (/permission denied|JWT expired|invalid claim/i.test(m)) {
-          var sb = sbClient();
-          if (sb) sb.auth.signOut();
-          AUTH.user = null; AUTH.role = null; AUTH.checked = true;
-          if (typeof render === "function") render();
-          return al("Phiên đăng nhập không hợp lệ hoặc đã hết hạn — vui lòng đăng nhập lại bên dưới.", "Your session is invalid or expired — please log in again below.");
+          return al("Lỗi phiên/quyền — xem chi tiết bên dưới.", "Session/permission error — details below.");
         }
         return null;
+      }
+      // Sanitized raw error (code + message) for display — strips anything token-like.
+      function safeErrText(err) {
+        var code = (err && err.code) ? "[" + err.code + "] " : "";
+        var msg = String((err && (err.message || err.error_description)) || err || al("Lỗi", "Error"));
+        msg = msg.replace(/eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}[A-Za-z0-9._-]*/g, "[redacted-jwt]")
+                 .replace(/sb_[A-Za-z0-9_-]{10,}/g, "[redacted-key]");
+        return code + msg;
+      }
+      // Kick to the login gate ONLY when the session is truly absent/refresh failed.
+      function kickoutToLogin() {
+        if (!AUTH.user) return; // already at the gate — avoids render loops
+        var sb = sbClient();
+        if (sb) sb.auth.signOut();
+        AUTH.user = null; AUTH.role = null; AUTH.checked = true;
+        if (typeof render === "function") render();
       }
       function wireAdminBackend() {
         var host = document.getElementById("admin-backend");
@@ -2703,6 +2717,8 @@
         if (!sb) { host.innerHTML = '<p class="dim">' + esc(al("Cần Supabase để quản lý đặt tour.", "Supabase is required for booking management.")) + "</p>"; return; }
         ensureAdminSession().then(function (session) {
           if (!session) {
+            // Session truly absent or refresh failed -> sign out to the login gate (order-20261220-104743).
+            kickoutToLogin();
             host.innerHTML = '<p class="dim">' + esc(al("Đăng nhập bằng tài khoản admin để quản lý đặt tour, yêu cầu và giới thiệu.", "Log in with an admin account to manage bookings, requests and referrals.")) + "</p>";
             return;
           }
@@ -2770,9 +2786,9 @@
         ]).then(function (rs) {
           var newQ = rs[0], propQ = rs[1], bk = rs[2], ref = rs[3], rf = rs[4], guests = rs[5], past = rs[6], elog = rs[7];
           if (newQ.error || propQ.error || bk.error || ref.error || rf.error || guests.error) {
-            var dashErr = (bk && bk.error && bk.error.message) || (newQ && newQ.error && newQ.error.message) || "";
-            var se = adminSessionError(dashErr);
-            body.innerHTML = '<p class="dim">' + esc(se ? se : al("Không tải được dữ liệu bảng điều khiển.", "Could not load dashboard data.")) + "</p>";
+            var firstErr = (bk && bk.error) || (newQ && newQ.error) || (propQ && propQ.error) || (ref && ref.error) || (rf && rf.error) || guests.error;
+            var se = adminSessionError(firstErr && firstErr.message);
+            body.innerHTML = '<p class="dim">' + esc((se ? se + " — " : "") + safeErrText(firstErr)) + "</p>";
             return;
           }
           var newRows = newQ.data || [], bookings = bk.data || [], referrals = ref.data || [], refunds = rf.data || [];
@@ -2859,7 +2875,7 @@
         if (!def) { body.innerHTML = ""; return; }
         body.innerHTML = '<p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p>";
         sb.from(def[3]).select("*").order("created_at", { ascending: false }).limit(100).then(function (res) {
-          if (res.error) { var se = adminSessionError(res.error.message); body.innerHTML = '<p class="dim">' + esc(se ? se : al("Không tải được: ", "Could not load: ") + res.error.message) + "</p>"; return; }
+          if (res.error) { var se = adminSessionError(res.error.message); body.innerHTML = '<p class="dim">' + esc(se ? se + " — " : al("Không tải được: ", "Could not load: ")) + safeErrText(res.error) + "</p>"; return; }
           var rows = res.data || [];
           if (!rows.length) { body.innerHTML = '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>"; return; }
           body.innerHTML = abRows(key, rows);
@@ -3001,11 +3017,17 @@
           if (row.created_by) { booking.guest_id = row.created_by; }
           else { booking.guest_id = null; booking.guest_name = row.name || null; booking.guest_email = row.email || null; }
           sb.from("bookings").insert([booking]).select("id").single().then(function (res) {
-            if (res.error) { var se = adminSessionError(res.error.message); pm.textContent = se || res.error.message || al("Lỗi", "Error"); return; }
+            if (res.error) {
+              // order-20261220-104743: surface the RAW sanitized error (code+message) — no signOut,
+              // no kick-out — so the exact cause is visible (RLS/FK/column/permission).
+              var se = adminSessionError(res.error.message);
+              pm.textContent = safeErrText(res.error) + (se ? " — " + se : "");
+              return;
+            }
             var bid = res.data && res.data.id;
             pm.textContent = al("Đã tạo đặt tour. Đang gửi email báo giá…", "Booking created. Sending proposal email…");
             sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
-              if (r2.error) { pm.textContent = r2.error.message || al("Lỗi", "Error"); return; }
+              if (r2.error) { pm.textContent = al("Đã tạo đặt tour nhưng chưa cập nhật yêu cầu: ", "Booking created but quote not updated: ") + safeErrText(r2.error); return; }
               invokeLinhEmail(sb, { event: "proposal_sent", booking_id: bid, quote_request_id: row.id }).then(function (er) {
                 var st = er && er.status;
                 if (st === "sent") {
