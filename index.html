@@ -3016,43 +3016,59 @@
           var booking = { tour_slug: row.tour_slug || null, date: row.preferred_date || null, guests: row.guests || null, total: total, deposit_percent: depct, deposit_amount: depamt, balance_due_date: baldate, status: "confirmed", quote_request_id: row.id };
           if (row.created_by) { booking.guest_id = row.created_by; }
           else { booking.guest_id = null; booking.guest_name = row.name || null; booking.guest_email = row.email || null; }
-          sb.from("bookings").insert([booking]).select("id").single().then(function (res) {
-            if (res.error) {
-              // order-20261220-104743: surface the RAW sanitized error (code+message) — no signOut,
-              // no kick-out — so the exact cause is visible (RLS/FK/column/permission).
-              var se = adminSessionError(res.error.message);
-              pm.textContent = safeErrText(res.error) + (se ? " — " + se : "");
+          // order-20261220-115301: session + admin-role guard — the insert below runs ONLY
+          // when ensureAdminSession() returns a session with access_token AND
+          // profiles.role === "admin". Abort paths show a re-login message only;
+          // NO signOut, NO gate kick-out.
+          ensureAdminSession().then(function (session) {
+            if (!session) {
+              pm.textContent = al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.");
               return;
             }
-            var bid = res.data && res.data.id;
-            pm.textContent = al("Đã tạo đặt tour. Đang gửi email báo giá…", "Booking created. Sending proposal email…");
-            sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
-              if (r2.error) { pm.textContent = al("Đã tạo đặt tour nhưng chưa cập nhật yêu cầu: ", "Booking created but quote not updated: ") + safeErrText(r2.error); return; }
-              invokeLinhEmail(sb, { event: "proposal_sent", booking_id: bid, quote_request_id: row.id }).then(function (er) {
-                var st = er && er.status;
-                if (st === "sent") {
-                  pm.textContent = al("Đã tạo đặt tour và gửi email báo giá.", "Booking created and proposal email sent.");
-                  setTimeout(function () { abLoad(sb, "quotes"); }, 1000);
-                } else if (st === "already_sent") {
-                  pm.textContent = al("Đã tạo đặt tour; email báo giá đã gửi trước đó.", "Booking created; proposal email already sent.");
-                  setTimeout(function () { abLoad(sb, "quotes"); }, 1000);
-                } else if (st === "not_configured") {
-                  pm.textContent = al("Đã tạo đặt tour nhưng email CHƯA cấu hình (Le cần thiết lập Resend + email_log). Không có email nào được gửi.", "Booking created but email NOT configured (Le must set up Resend + email_log). No email was sent.");
-                } else {
-                  pm.textContent = al("Đã tạo đặt tour nhưng email THẤT BẠI: ", "Booking created but email FAILED: ") + ((er && er.error) ? er.error : "") + al(". Đặt tour đã lưu; dùng nút Gửi lại bên dưới.", ". Booking saved; use the Resend button below.");
-                  var rb = document.createElement("button");
-                  rb.type = "button"; rb.className = "btn btn-outline btn-small"; rb.style.marginLeft = ".4rem";
-                  rb.textContent = al("Gửi lại email", "Resend email");
-                  rb.addEventListener("click", function () {
-                    pm.textContent = al("Đang gửi lại…", "Resending…");
-                    invokeLinhEmail(sb, { event: "resend_proposal", booking_id: bid, quote_request_id: row.id }).then(function (er2) {
-                      pm.textContent = (er2 && er2.status === "sent")
-                        ? al("Đã gửi lại email báo giá.", "Proposal email resent.")
-                        : al("Gửi lại thất bại: ", "Resend failed: ") + ((er2 && er2.error) ? er2.error : "");
-                    });
-                  });
-                  pm.appendChild(rb);
+            return sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle().then(function (pr) {
+              if (!pr || !pr.data || pr.data.role !== "admin") {
+                pm.textContent = al("Cần quyền quản trị — đăng nhập lại bằng tài khoản admin.", "Admin access required — log in again with an admin account.");
+                return;
+              }
+              sb.from("bookings").insert([booking]).select("id").single().then(function (res) {
+                if (res.error) {
+                  // order-20261220-104743: surface the RAW sanitized error (code+message) — no signOut,
+                  // no kick-out — so the exact cause is visible (RLS/FK/column/permission).
+                  var se = adminSessionError(res.error.message);
+                  pm.textContent = safeErrText(res.error) + (se ? " — " + se : "");
+                  return;
                 }
+                var bid = res.data && res.data.id;
+                pm.textContent = al("Đã tạo đặt tour. Đang gửi email báo giá…", "Booking created. Sending proposal email…");
+                sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
+                  if (r2.error) { pm.textContent = al("Đã tạo đặt tour nhưng chưa cập nhật yêu cầu: ", "Booking created but quote not updated: ") + safeErrText(r2.error); return; }
+                  invokeLinhEmail(sb, { event: "proposal_sent", booking_id: bid, quote_request_id: row.id }).then(function (er) {
+                    var st = er && er.status;
+                    if (st === "sent") {
+                      pm.textContent = al("Đã tạo đặt tour và gửi email báo giá.", "Booking created and proposal email sent.");
+                      setTimeout(function () { abLoad(sb, "quotes"); }, 1000);
+                    } else if (st === "already_sent") {
+                      pm.textContent = al("Đã tạo đặt tour; email báo giá đã gửi trước đó.", "Booking created; proposal email already sent.");
+                      setTimeout(function () { abLoad(sb, "quotes"); }, 1000);
+                    } else if (st === "not_configured") {
+                      pm.textContent = al("Đã tạo đặt tour nhưng email CHƯA cấu hình (Le cần thiết lập Resend + email_log). Không có email nào được gửi.", "Booking created but email NOT configured (Le must set up Resend + email_log). No email was sent.");
+                    } else {
+                      pm.textContent = al("Đã tạo đặt tour nhưng email THẤT BẠI: ", "Booking created but email FAILED: ") + ((er && er.error) ? er.error : "") + al(". Đặt tour đã lưu; dùng nút Gửi lại bên dưới.", ". Booking saved; use the Resend button below.");
+                      var rb = document.createElement("button");
+                      rb.type = "button"; rb.className = "btn btn-outline btn-small"; rb.style.marginLeft = ".4rem";
+                      rb.textContent = al("Gửi lại email", "Resend email");
+                      rb.addEventListener("click", function () {
+                        pm.textContent = al("Đang gửi lại…", "Resending…");
+                        invokeLinhEmail(sb, { event: "resend_proposal", booking_id: bid, quote_request_id: row.id }).then(function (er2) {
+                          pm.textContent = (er2 && er2.status === "sent")
+                            ? al("Đã gửi lại email báo giá.", "Proposal email resent.")
+                            : al("Gửi lại thất bại: ", "Resend failed: ") + ((er2 && er2.error) ? er2.error : "");
+                        });
+                      });
+                      pm.appendChild(rb);
+                    }
+                  });
+                });
               });
             });
           });
