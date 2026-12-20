@@ -2671,6 +2671,49 @@
       // "permission denied for table bookings" (42501) even though the header shows a
       // logged-in admin (session.user exists while access_token is empty/expired).
       // Recover via refreshSession() before admin queries; re-login if unusable.
+      // order-20261220-145642: single-flight refresh + expiry check + cooldown. Stops the
+      // refresh storm that rate-limits Supabase /auth/v1/token?grant_type=refresh_token (429).
+      var _adminRefreshPromise = null;          // one in-flight refreshSession shared by all callers
+      var _adminRefreshCooldownUntil = 0;       // epoch ms; no refresh attempted before this time
+      var _adminLastRefreshFail = "";           // last refresh failure category ("", "rate-limited-429", ...)
+      var ADMIN_REFRESH_COOLDOWN_MS = 20000;    // cooldown after a failed refresh
+      var ADMIN_REFRESH_429_COOLDOWN_MS = 60000;// longer cooldown after a 429
+      var ADMIN_REFRESH_MARGIN_MS = 45000;      // refresh when the token expires within this window
+
+      function adminTokenNearExpiry(s) {
+        if (!s || !s.access_token) return true;             // no token -> needs refresh
+        var expMs = s.expires_at ? s.expires_at * 1000 : 0;
+        if (!expMs) return false;                           // unknown expiry -> reuse, avoid storm
+        return (expMs - Date.now()) < ADMIN_REFRESH_MARGIN_MS;
+      }
+
+      // Share ONE in-flight refresh. Respect cooldown. Detect 429 and back off longer.
+      function adminSingleFlightRefresh(sb, onDone) {
+        if (Date.now() < _adminRefreshCooldownUntil) { onDone(null, "cooldown"); return Promise.resolve(null); }
+        if (_adminRefreshPromise) return _adminRefreshPromise;   // concurrent callers share this one
+        _adminRefreshPromise = sb.auth.refreshSession().then(function (r2) {
+          _adminRefreshPromise = null;
+          var s2 = r2 && r2.data && r2.data.session;
+          if (s2 && s2.access_token) { refreshAuthState(); onDone(s2, "ok"); return s2; }
+          // order-20261220-145642: supabase-js RESOLVES with an error object on failure
+          // (it does not reject), so detect a rate-limit (429) here too, not only in reject.
+          var em = r2 && r2.error ? safeErrText(r2.error) : "no-session-after-refresh";
+          var is429 = /429|too many requests|rate.?limit/i.test(em) || !!(r2 && r2.error && r2.error.status === 429);
+          _adminLastRefreshFail = is429 ? "rate-limited-429" : em;
+          _adminRefreshCooldownUntil = Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS);
+          onDone(null, _adminLastRefreshFail);
+          return null;
+        }, function (err) {
+          _adminRefreshPromise = null;
+          var m = safeErrText(err);
+          var is429 = /429|too many requests|rate.?limit/i.test(m);
+          _adminLastRefreshFail = is429 ? "rate-limited-429" : m;
+          _adminRefreshCooldownUntil = Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS);
+          onDone(null, _adminLastRefreshFail);
+          return null;
+        });
+        return _adminRefreshPromise;
+      }
       function ensureAdminSession() {
         var sb = sbClient();
         if (!sb) return Promise.resolve(null);
@@ -2685,14 +2728,11 @@
           var s = r && r.data && r.data.session;
           session_present = !!s;
           access_token_present = !!(s && s.access_token);
-          if (s && s.access_token) return s;
-          return sb.auth.refreshSession().then(function (r2) {
-            var s2 = r2 && r2.data && r2.data.session;
-            if (s2 && s2.access_token) { refreshAuthState(); return s2; }
-            refresh_error = "no-session-after-refresh";
-            logDiag();
-            return null;
-          }, function (err) { refresh_error = safeErrText(err); logDiag(); return null; });
+          // order-20261220-145642: valid token (not near expiry) -> reuse it, NO refresh.
+          // Otherwise share ONE in-flight refresh (single-flight + cooldown) so concurrent
+          // callers never each fire their own refreshSession() (429 refresh storm).
+          if (s && s.access_token && !adminTokenNearExpiry(s)) return s;
+          return adminSingleFlightRefresh(sb, function (sess, cat) { refresh_error = cat; logDiag(); });
         }, function (err) { refresh_error = "getSession-rejected: " + safeErrText(err); logDiag(); return null; });
       }
       // order-20261220-134601: guard every admin query so a demoted session never falls back
@@ -2736,6 +2776,14 @@
         if (!sb) { host.innerHTML = '<p class="dim">' + esc(al("Cần Supabase để quản lý đặt tour.", "Supabase is required for booking management.")) + "</p>"; return; }
         ensureAdminSession().then(function (session) {
           if (!session) {
+            // order-20261220-145642: last refresh failure was rate-limited (429) -> show a
+            // clear sanitized message and do NOT kick out / signOut; the cooldown lets the
+            // admin retry shortly (order-20261220-104743 permits kickout only when the
+            // session is truly absent).
+            if (_adminLastRefreshFail === "rate-limited-429") {
+              host.innerHTML = '<p class="dim">' + esc(al("Quá nhiều yêu cầu làm mới phiên — đợi một chút rồi thử lại.", "Too many refresh requests — wait a moment and try again.")) + "</p>";
+              return;
+            }
             // Session truly absent or refresh failed -> sign out to the login gate (order-20261220-104743).
             kickoutToLogin();
             host.innerHTML = '<p class="dim">' + esc(al("Đăng nhập bằng tài khoản admin để quản lý đặt tour, yêu cầu và giới thiệu.", "Log in with an admin account to manage bookings, requests and referrals.")) + "</p>";
