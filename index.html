@@ -2630,6 +2630,7 @@
       }
 // ===== Admin backend (Part F): Supabase-backed tabs, admin-only (RLS is_admin()). =====
       var AB_TABS = [
+        ["dashboard", "Bảng điều khiển", "Dashboard", ""],
         ["quotes", "Yêu cầu báo giá", "Quote requests", "quote_requests"],
         ["bookings", "Đặt tour", "Bookings", "bookings"],
         ["guests", "Khách", "Guests", "profiles"],
@@ -2689,11 +2690,117 @@
             abLoad(sb, b.getAttribute("data-abtab"));
           });
         });
-        abLoad(sb, "quotes");
+        abLoad(sb, "dashboard");
+      }
+      // ===== Admin Dashboard (Part B): real metrics from existing tables; admin-only; no fake stats. =====
+      function abCard(label, value, sub) {
+        return '<div style="border:1px solid var(--border);border-radius:8px;padding:.55rem .7rem;min-width:7.5rem;flex:1 1 auto;">' +
+          '<div class="dim tx-sm">' + esc(label) + '</div>' +
+          '<div style="font-size:1.25rem;font-weight:600;line-height:1.2;">' + esc(String(value)) + '</div>' +
+          (sub ? '<div class="dim tx-sm">' + esc(sub) + '</div>' : '') + '</div>';
+      }
+      function abDashItem(title, dim) {
+        return '<div style="border-bottom:1px solid var(--border);padding:.4rem 0;"><div>' + title + '</div>' +
+          (dim ? '<div class="dim tx-sm">' + dim + '</div>' : '') + '</div>';
+      }
+      function abEmailOk(v) { return typeof v === "string" && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.trim()); }
+      function abDashboard(sb, body) {
+        body.innerHTML = '<p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p>";
+        var today = new Date().toISOString().slice(0, 10);
+        var in14 = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+        var active = function (b) { return b.status !== "cancelled" && b.status !== "completed"; };
+        var balOf = function (b) { return b.total != null ? Number(b.total) - Number(b.deposit_amount || 0) : null; };
+        var moneyOf = function (b) { var v = balOf(b); return v != null ? fmtMoney(v) : "—"; };
+        var guestOf = function (b) { return b.guest_name || b.guest_email || "—"; };
+        function settle(p) { return p.then(function (r) { return r; }, function (e) { return { error: e, count: 0, data: [] }; }); }
+        Promise.all([
+          settle(sb.from("quote_requests").select("*", { count: "exact" }).eq("status", "new").order("created_at", { ascending: false })),
+          settle(sb.from("quote_requests").select("*", { count: "exact" }).eq("status", "proposal_sent")),
+          settle(sb.from("bookings").select("*").order("date", { ascending: true }).limit(300)),
+          settle(sb.from("referrals").select("*").limit(300)),
+          settle(sb.from("refund_requests").select("*").limit(300)),
+          settle(sb.from("profiles").select("id", { count: "exact" })),
+          settle(sb.from("profiles").select("id", { count: "exact" }).eq("past_guest", true)),
+          settle(sb.from("email_log").select("status"))
+        ]).then(function (rs) {
+          var newQ = rs[0], propQ = rs[1], bk = rs[2], ref = rs[3], rf = rs[4], guests = rs[5], past = rs[6], elog = rs[7];
+          if (newQ.error || propQ.error || bk.error || ref.error || rf.error || guests.error) {
+            body.innerHTML = '<p class="dim">' + esc(al("Không tải được dữ liệu bảng điều khiển.", "Could not load dashboard data.")) + "</p>";
+            return;
+          }
+          var newRows = newQ.data || [], bookings = bk.data || [], referrals = ref.data || [], refunds = rf.data || [];
+          var upcoming = bookings.filter(function (b) { return b.date && b.date >= today && active(b); });
+          var dueSoon = [], overdue = [];
+          bookings.forEach(function (b) {
+            if (b.balance_due_date && active(b)) {
+              if (b.balance_due_date < today) overdue.push(b);
+              else if (b.balance_due_date <= in14) dueSoon.push(b);
+            }
+          });
+          var pendRef = referrals.filter(function (r) { return r.status === "submitted" || r.status === "contacted"; });
+          var pendRf = refunds.filter(function (r) { return r.status === "requested"; });
+          var acts = [];
+          newRows.forEach(function (r) { acts.push({ t: r.created_at, h: esc(al("Yêu cầu báo giá mới", "New quote request")) + " · " + esc(r.name || r.email || "") }); });
+          bookings.forEach(function (b) { acts.push({ t: b.created_at, h: esc(al("Đặt tour", "Booking")) + " · " + esc(tourTitle(b.tour_slug)) + " · " + esc(b.date || "") }); });
+          refunds.forEach(function (r) { acts.push({ t: r.created_at, h: esc(al("Yêu cầu hoàn tiền", "Refund request")) + " · #" + esc(String(r.id).slice(0, 8)) }); });
+          referrals.forEach(function (r) { acts.push({ t: r.created_at, h: esc(al("Giới thiệu", "Referral")) + " · " + esc(r.nominee_name || "") }); });
+          acts.sort(function (a, b) { var x = a.t || "", y = b.t || ""; return x > y ? -1 : x < y ? 1 : 0; });
+          var emailHtml;
+          if (elog.error) {
+            emailHtml = '<div class="dim">' + esc(al("Nhật ký email chưa thiết lập — chạy dashboard-email.sql trong Supabase.", "Email log not set up — run dashboard-email.sql in Supabase.")) + "</div>";
+          } else {
+            var el = elog.data || [];
+            var sent = el.filter(function (x) { return x.status === "sent"; }).length;
+            var failed = el.filter(function (x) { return x.status === "failed"; }).length;
+            emailHtml = "<div>" + esc(al("Email đã gửi:", "Email sent:")) + " <strong>" + sent + "</strong> · " + esc(al("Thất bại:", "Failed:")) + " <strong>" + failed + "</strong></div>";
+          }
+          var cards = '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0;">' +
+            abCard(al("Yêu cầu mới", "New quotes"), newQ.count || 0) +
+            abCard(al("Đã gửi báo giá", "Proposals sent"), propQ.count || 0) +
+            abCard(al("Đặt sắp tới", "Upcoming bookings"), upcoming.length) +
+            abCard(al("Còn lại ≤14 ngày", "Balances due ≤14d"), dueSoon.length) +
+            abCard(al("Quá hạn", "Overdue balances"), overdue.length) +
+            abCard(al("Giới thiệu chờ", "Pending referrals"), pendRef.length) +
+            abCard(al("Hoàn tiền chờ", "Pending refunds"), pendRf.length) +
+            abCard(al("Khách", "Guests"), guests.count || 0) +
+            abCard(al("Khách cũ", "Past guests"), past.count || 0) + "</div>";
+          var quick = '<div style="display:flex;flex-wrap:wrap;gap:.4rem;margin:.4rem 0;">' +
+            ["quotes", "bookings", "referrals", "refunds"].map(function (k) {
+              var d = AB_TABS.filter(function (t) { return t[0] === k; })[0];
+              return '<button type="button" class="btn btn-outline btn-small" data-abjump="' + k + '">' + esc(al(d[1], d[2])) + "</button>";
+            }).join("") + "</div>";
+          var balRows = dueSoon.concat(overdue);
+          var lists = '<div style="display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));margin-top:.5rem;">' +
+            '<div><h4 style="margin:.2rem 0;">' + esc(al("Yêu cầu mới nhất", "Latest new requests")) + "</h4>" +
+              (newRows.length ? newRows.slice(0, 5).map(function (r) { return abDashItem(esc(r.name || r.email || "—"), esc(tourTitle(r.tour_slug || r.tour_id)) + " · " + esc(r.preferred_date || "")); }).join("") : '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>") + "</div>" +
+            '<div><h4 style="margin:.2rem 0;">' + esc(al("Đặt sắp tới", "Upcoming bookings")) + "</h4>" +
+              (upcoming.length ? upcoming.slice(0, 5).map(function (b) { return abDashItem(esc(tourTitle(b.tour_slug)), esc(b.date || "") + " · " + esc(String(b.guests || "")) + " " + esc(al("khách", "guests")) + " · " + esc(moneyOf(b)) + " " + esc(al("còn lại", "balance"))); }).join("") : '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>") + "</div>" +
+            '<div><h4 style="margin:.2rem 0;">' + esc(al("Còn lại đến hạn / quá hạn", "Balances due / overdue")) + "</h4>" +
+              (balRows.length ? balRows.slice(0, 6).map(function (b) { return abDashItem(esc(tourTitle(b.tour_slug)) + " · " + esc(guestOf(b)), esc(moneyOf(b)) + " · " + esc(al("hạn", "due")) + " " + esc(b.balance_due_date) + (b.balance_due_date < today ? " (" + esc(al("quá hạn", "overdue")) + ")" : "")); }).join("") : '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>") + "</div>" +
+            '<div><h4 style="margin:.2rem 0;">' + esc(al("Hoạt động gần đây", "Recent activity")) + "</h4>" +
+              (acts.length ? acts.slice(0, 6).map(function (a) { return '<div style="border-bottom:1px solid var(--border);padding:.35rem 0;" class="tx-sm">' + a.h + "</div>"; }).join("") : '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>") + "</div>" +
+            "</div>";
+          body.innerHTML = cards + quick +
+            '<div style="border:1px solid var(--border);border-radius:8px;padding:.6rem .7rem;margin:.5rem 0;">' +
+            '<div class="tx-sm" style="font-weight:600;margin-bottom:.3rem;">' + esc(al("Trạng thái email", "Email status")) + "</div>" + emailHtml + "</div>" +
+            lists +
+            '<div style="border:1px solid var(--border);border-radius:8px;padding:.6rem .7rem;margin-top:.7rem;">' +
+            '<div class="tx-sm" style="font-weight:600;margin-bottom:.3rem;">' + esc(al("Email thông báo / trả lời", "Notification / reply-to email")) + "</div>" +
+            '<p class="dim tx-sm">' + esc(al("Email thông báo và trả lời được cấu hình trong bí mật Edge Function của Supabase (NOTIFICATION_EMAIL, REPLY_TO_EMAIL) — không lưu trong ứng dụng này, nên email cá nhân không nằm trong bảng công khai.", "Notification and reply-to emails are set as Supabase Edge Function secrets (NOTIFICATION_EMAIL, REPLY_TO_EMAIL) — not stored in this app, so a personal email stays out of public settings.")) + "</p></div>";
+          body.querySelectorAll("[data-abjump]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              var k = b.getAttribute("data-abjump");
+              var host = document.getElementById("admin-backend");
+              host.querySelectorAll("[data-abtab]").forEach(function (x) { x.setAttribute("aria-pressed", x.getAttribute("data-abtab") === k ? "true" : "false"); });
+              abLoad(sb, k);
+            });
+          });
+        });
       }
       function abLoad(sb, key) {
         var body = document.getElementById("ab-body");
         if (!body) return;
+        if (key === "dashboard") { abDashboard(sb, body); return; }
         var def = AB_TABS.filter(function (t) { return t[0] === key; })[0];
         if (!def) { body.innerHTML = ""; return; }
         body.innerHTML = '<p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p>";
@@ -2842,9 +2949,35 @@
           sb.from("bookings").insert([booking]).select("id").single().then(function (res) {
             if (res.error) { pm.textContent = res.error.message || al("Lỗi", "Error"); return; }
             var bid = res.data && res.data.id;
+            pm.textContent = al("Đã tạo đặt tour. Đang gửi email báo giá…", "Booking created. Sending proposal email…");
             sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
-              pm.textContent = r2.error ? (r2.error.message || al("Lỗi", "Error")) : al("Đã gửi báo giá và tạo đặt tour.", "Proposal sent and booking created.");
-              setTimeout(function () { abLoad(sb, "quotes"); }, 800);
+              if (r2.error) { pm.textContent = r2.error.message || al("Lỗi", "Error"); return; }
+              invokeLinhEmail(sb, { event: "proposal_sent", booking_id: bid, quote_request_id: row.id }).then(function (er) {
+                var st = er && er.status;
+                if (st === "sent") {
+                  pm.textContent = al("Đã tạo đặt tour và gửi email báo giá.", "Booking created and proposal email sent.");
+                  setTimeout(function () { abLoad(sb, "quotes"); }, 1000);
+                } else if (st === "already_sent") {
+                  pm.textContent = al("Đã tạo đặt tour; email báo giá đã gửi trước đó.", "Booking created; proposal email already sent.");
+                  setTimeout(function () { abLoad(sb, "quotes"); }, 1000);
+                } else if (st === "not_configured") {
+                  pm.textContent = al("Đã tạo đặt tour nhưng email CHƯA cấu hình (Le cần thiết lập Resend + email_log). Không có email nào được gửi.", "Booking created but email NOT configured (Le must set up Resend + email_log). No email was sent.");
+                } else {
+                  pm.textContent = al("Đã tạo đặt tour nhưng email THẤT BẠI: ", "Booking created but email FAILED: ") + ((er && er.error) ? er.error : "") + al(". Đặt tour đã lưu; dùng nút Gửi lại bên dưới.", ". Booking saved; use the Resend button below.");
+                  var rb = document.createElement("button");
+                  rb.type = "button"; rb.className = "btn btn-outline btn-small"; rb.style.marginLeft = ".4rem";
+                  rb.textContent = al("Gửi lại email", "Resend email");
+                  rb.addEventListener("click", function () {
+                    pm.textContent = al("Đang gửi lại…", "Resending…");
+                    invokeLinhEmail(sb, { event: "resend_proposal", booking_id: bid, quote_request_id: row.id }).then(function (er2) {
+                      pm.textContent = (er2 && er2.status === "sent")
+                        ? al("Đã gửi lại email báo giá.", "Proposal email resent.")
+                        : al("Gửi lại thất bại: ", "Resend failed: ") + ((er2 && er2.error) ? er2.error : "");
+                    });
+                  });
+                  pm.appendChild(rb);
+                }
+              });
             });
           });
         });
@@ -3390,6 +3523,30 @@
         };
       }
 
+      // Best-effort call to the send-linh-email Edge Function. Never throws; resolves to the
+      // function's JSON ({status, error, ...}) or {status:"failed", error}. Recipient/content are
+      // never client-controlled — only ids are sent; the function fetches everything server-side.
+      function invokeLinhEmail(sb, payload) {
+        try {
+          if (!sb || !sb.functions || typeof sb.functions.invoke !== "function") return Promise.resolve({ status: "not_configured", error: "functions_unavailable" });
+          return sb.functions.invoke("send-linh-email", { body: payload }).then(function (r) {
+            if (r && r.error) return { status: "failed", error: String(r.error.message || r.error) };
+            return (r && r.data) ? r.data : { status: "failed", error: "empty_response" };
+          }, function (e) { return { status: "failed", error: String(e && e.message || e) }; });
+        } catch (e) { return Promise.resolve({ status: "failed", error: String(e) }); }
+      }
+
+      // uuid v4 for the quote id, generated client-side so anonymous guests (created_by NULL,
+      // filtered out by quote_select_own) can still trigger the admin notification without
+      // needing to select their inserted row back.
+      function newQuoteId() {
+        try { if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID(); } catch (e) {}
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+          var r = (Math.random() * 16) | 0, v = c === "x" ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
+      }
+
       function saveQuoteRequest(row) {
         try {
           var sb = sbClient();
@@ -3397,8 +3554,16 @@
           return sb.auth.getSession().then(function (r) {
             var session = r && r.data && r.data.session;
             if (session && session.user) row.created_by = session.user.id;
+            if (!row.id) row.id = newQuoteId();
             return sb.from("quote_requests").insert([row]).then(
-              function (res) { return !res.error; },
+              function (res) {
+                var ok = !res.error;
+                if (ok) {
+                  // best-effort admin notification; fire-and-forget, never affects guest success
+                  try { invokeLinhEmail(sb, { event: "new_quote_admin", quote_request_id: row.id }); } catch (e) {}
+                }
+                return ok;
+              },
               function () { return false; }
             );
           }, function () { return false; });
