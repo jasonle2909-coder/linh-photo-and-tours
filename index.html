@@ -2674,15 +2674,34 @@
       function ensureAdminSession() {
         var sb = sbClient();
         if (!sb) return Promise.resolve(null);
+        // order-20261220-134601: sanitized session-readiness diagnostic — capture booleans +
+        // sanitized category ONLY (never log token/cookie/JWT/magic-link values); return
+        // behavior is unchanged. safeErrText redacts anything token-like.
+        var session_present = false, access_token_present = false, refresh_error = "none";
+        function logDiag() {
+          console.warn("[session-guard order-20261220-134601] session_present=" + session_present + " access_token_present=" + access_token_present + " refresh_error=" + refresh_error);
+        }
         return sb.auth.getSession().then(function (r) {
           var s = r && r.data && r.data.session;
+          session_present = !!s;
+          access_token_present = !!(s && s.access_token);
           if (s && s.access_token) return s;
           return sb.auth.refreshSession().then(function (r2) {
             var s2 = r2 && r2.data && r2.data.session;
             if (s2 && s2.access_token) { refreshAuthState(); return s2; }
+            refresh_error = "no-session-after-refresh";
+            logDiag();
             return null;
-          }, function () { return null; });
-        }, function () { return null; });
+          }, function (err) { refresh_error = safeErrText(err); logDiag(); return null; });
+        }, function (err) { refresh_error = "getSession-rejected: " + safeErrText(err); logDiag(); return null; });
+      }
+      // order-20261220-134601: guard every admin query so a demoted session never falls back
+      // to the anon apikey (42501). Invalid session -> re-login message, no query, NO signOut.
+      function adminSessionOrInvalid(renderInvalid) {
+        return ensureAdminSession().then(function (session) {
+          if (!session) { renderInvalid(); return null; }
+          return session;
+        });
       }
       // order-20261220-104743: side-effect-free classifier ONLY. Never signOut here —
       // action errors (proposal insert etc.) can be RLS/FK/column issues, not session
@@ -2874,6 +2893,8 @@
         var def = AB_TABS.filter(function (t) { return t[0] === key; })[0];
         if (!def) { body.innerHTML = ""; return; }
         body.innerHTML = '<p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p>";
+        // order-20261220-134601: guard the tab query — invalid session -> re-login message, no query, NO signOut.
+        adminSessionOrInvalid(function () { body.innerHTML = '<p class="dim">' + esc(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")) + "</p>"; }).then(function (session) { if (!session) return;
         sb.from(def[3]).select("*").order("created_at", { ascending: false }).limit(100).then(function (res) {
           if (res.error) { var se = adminSessionError(res.error.message); body.innerHTML = '<p class="dim">' + esc(se ? se + " — " : al("Không tải được: ", "Could not load: ")) + safeErrText(res.error) + "</p>"; return; }
           var rows = res.data || [];
@@ -2882,6 +2903,7 @@
           abWire(sb, key, body, rows);
         }, function (e) {
           body.innerHTML = '<p class="dim">' + esc(al("Lỗi: ", "Error: ") + (e && e.message ? e.message : String(e))) + "</p>";
+        });
         });
       }
       function abRows(key, rows) {
@@ -2945,9 +2967,12 @@
         }
         body.querySelectorAll('[data-abact="qstatus"]').forEach(function (b) {
           b.addEventListener("click", function () {
+            // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
+            adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
             sb.from("quote_requests").update({ status: b.getAttribute("data-status") }).eq("id", b.getAttribute("data-id")).then(function (res) {
               msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật trạng thái yêu cầu.", "Quote status updated."));
               if (!res.error) abLoad(sb, "quotes");
+            });
             });
           });
         });
@@ -2956,22 +2981,29 @@
             var id = b.getAttribute("data-id");
             var sel = body.querySelector('[data-abact="bstatus"][data-id="' + id + '"]');
             var newStatus = sel ? sel.value : "";
+            // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
+            adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
             sb.from("bookings").update({ status: newStatus, updated_at: new Date().toISOString() }).eq("id", id).then(function (res) {
               if (res.error) { msg(res.error.message || al("Lỗi", "Error")); return; }
               msg(al("Đã cập nhật trạng thái đặt tour.", "Booking status updated."));
               if (newStatus === "completed") {
                 var row = rows.filter(function (r) { return r.id === id; })[0];
-                if (row && row.guest_id) sb.from("profiles").update({ past_guest: true, can_refer: true }).eq("id", row.guest_id).then(function () {});
+                // order-20261220-134601: guard the guest-referral write too — the session can die between the outer guard and this mutation.
+                if (row && row.guest_id) adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return; sb.from("profiles").update({ past_guest: true, can_refer: true }).eq("id", row.guest_id).then(function () {}); });
               }
               abLoad(sb, "bookings");
+            });
             });
           });
         });
         body.querySelectorAll('[data-abact="gcanrefer"]').forEach(function (b) {
           b.addEventListener("click", function () {
+            // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
+            adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
             sb.from("profiles").update({ can_refer: b.getAttribute("data-val") === "true" }).eq("id", b.getAttribute("data-id")).then(function (res) {
               msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật quyền giới thiệu.", "Referral permission updated."));
               if (!res.error) abLoad(sb, "guests");
+            });
             });
           });
         });
@@ -2980,9 +3012,12 @@
             var id = b.getAttribute("data-id");
             var status = b.getAttribute("data-status");
             var table = key === "referrals" ? "referrals" : "refund_requests";
+            // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
+            adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
             sb.from(table).update({ status: status }).eq("id", id).then(function (res) {
               msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật.", "Updated."));
               if (!res.error) abLoad(sb, key);
+            });
             });
           });
         });
@@ -3783,7 +3818,9 @@
               '<button type="button" class="btn btn-header tx-sm" id="auth-logout">' + esc(d().logout) + "</button>";
             var lo = document.getElementById("auth-logout");
             if (lo) lo.addEventListener("click", function () {
-              sb.auth.signOut().then(function () { renderAuth(); });
+              // order-20261220-134601: clear the header even when signOut rejects on a dead session.
+              var clear = function () { AUTH.user = null; AUTH.role = null; renderAuth(); };
+              sb.auth.signOut().then(clear, clear);
             });
           } else {
             zone.innerHTML =
