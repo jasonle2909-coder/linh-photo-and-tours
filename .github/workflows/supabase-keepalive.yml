@@ -13,13 +13,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Ping Supabase auth health
         run: |
           set -euo pipefail
-          URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' backend/config.js | head -1)
-          KEY=*** -oE 'sb_publishable_[A-Za-z0-9_-]+' backend/config.js | head -1)
-          test -n "$URL" && test -n "$KEY"
-          code=$(curl -sS -o /dev/null -w '%{http_code}' -H "apikey: ***" "$URL/auth/v1/health")
-          echo "GET $URL/auth/v1/health -> HTTP $code"
-          test "$code" = "200"
+          CFG=backend/config.js
+          if [ ! -f "$CFG" ]; then
+            echo "::error::keep-alive: config file missing ($CFG)"
+            exit 1
+          fi
+          URL=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' "$CFG" | head -1 || true)
+          KEY=$(grep -oE 'sb_publishable_[A-Za-z0-9_-]+' "$CFG" | head -1 || true)
+          if [ -z "$URL" ]; then
+            echo "::error::keep-alive: Supabase URL not found in $CFG"
+            exit 1
+          fi
+          if [ -z "$KEY" ]; then
+            echo "::error::keep-alive: publishable key not found in $CFG"
+            exit 1
+          fi
+          code=000
+          for attempt in 1 2 3; do
+            code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -H "apikey: $KEY" "$URL/auth/v1/health" || true)
+            echo "keep-alive attempt $attempt: GET $URL/auth/v1/health -> HTTP $code"
+            if [ "$code" = "200" ]; then
+              echo "keep-alive ping OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::keep-alive: ping failed after 3 attempts (last HTTP $code)"
+          exit 1
