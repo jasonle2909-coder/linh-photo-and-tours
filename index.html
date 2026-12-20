@@ -2046,11 +2046,21 @@
           // innerHTML below is safe: banner text runs through esc(); sendPanel is pre-existing.
           var row = buildQuoteRow();
           saveQuoteRequest(row).then(function (saved) {
-            var banner = saved
-              ? '<div class="notice"><p class="tx-base accent-c">' + esc(t.savedSuccess) + "</p></div>"
-              : '<div class="notice"><p class="tx-base">' + esc(t.saveOffline) + "</p></div>";
-            result.innerHTML = banner + sendPanel(t.emailSubject, text, t.quoteSentTitle, t.quoteSent);
-            wireCopy(text);
+            if (saved) {
+              // Saved to the database: success banner + back-to-tours only.
+              // No email/Facebook send panel and no "does not store" text —
+              // the request is stored and Linh contacts the guest directly
+              // (order-20261220-091510).
+              result.innerHTML =
+                '<div class="notice"><p class="tx-base accent-c">' + esc(t.savedSuccess) + "</p></div>" +
+                '<div class="form-actions"><a class="btn btn-outline tx-base" href="#/all-tours">' +
+                esc(t.backToTours) + "</a></div>";
+            } else {
+              // Not saved: keep the fallback panel exactly as before (request never lost).
+              var banner = '<div class="notice"><p class="tx-base">' + esc(t.saveOffline) + "</p></div>";
+              result.innerHTML = banner + sendPanel(t.emailSubject, text, t.quoteSentTitle, t.quoteSent);
+              wireCopy(text);
+            }
             result.scrollIntoView({ behavior: "smooth", block: "start" });
           });
         });
