@@ -2689,6 +2689,7 @@
       var _adminRefreshPromise = null;          // one in-flight refreshSession shared by all callers
       var _adminRefreshCooldownUntil = 0;       // epoch ms; no refresh attempted before this time
       var _adminLastRefreshFail = "";           // last refresh failure category ("", "rate-limited-429", ...)
+      var _adminFreshOtpUntil = 0;           // order-20261220-213315: epoch-ms grace window after fresh OTP verify success
       var ADMIN_REFRESH_COOLDOWN_MS = 20000;    // cooldown after a failed refresh
       var ADMIN_REFRESH_429_COOLDOWN_MS = 60000;// longer cooldown after a 429
       // order-20261220-162039: cooldown persists across rerenders/reloads (sessionStorage,
@@ -2878,6 +2879,27 @@
             // order-20261220-203440: a session WITH an access_token is a real recovery need ->
             // bypassCooldown (single-flight + cross-tab checks still apply).
             return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }, { bypassCooldown: true });
+          }
+          // order-20261220-213315: fresh-OTP grace — within 10s of a successful OTP verify a null
+          // getSession is a save/read race, not a dead session: re-read storage up to 3 times
+          // (250ms apart) and use the session when it appears. NEVER fire refreshSession in this
+          // window. If still null after the grace window, resolve null WITHOUT the 429 marker
+          // (normal re-login message, no cooldown wait).
+          if (_adminFreshOtpUntil > Date.now()) {
+            var __reads = 0;
+            var __reread = function () {
+              __reads++;
+              return sb.auth.getSession().then(function (r2) {
+                var s2 = r2 && r2.data && r2.data.session;
+                if (s2 && s2.access_token) { adminDiag(true, true, "fresh-otp-reread"); return s2; }
+                if (__reads < 3) {
+                  return new Promise(function (res2) { setTimeout(function () { res2(__reread()); }, 250); });
+                }
+                adminDiag(false, false, "fresh-otp-null");
+                return null;
+              }, function () { adminDiag(false, false, "fresh-otp-reread-err"); return null; });
+            };
+            return __reread();
           }
           // No token at all -> ONE shared single-flight refresh (cooldown-aware + persisted
           // across rerenders/reloads/tabs). Resolves null during cooldown WITHOUT firing
@@ -4194,6 +4216,10 @@
           if (!sb) { setMsg(d().saveOffline); return; }
           verifyOtpCode(sb, email, code).then(function (res) {
             if (res.error) { setMsg(d().wrongCode); return; } // sanitized — never log/print token values
+            // order-20261220-213315: fresh-OTP grace window — the session guard must NOT fire a refresh
+            // against a just-verified login (null getSession here is a read race; refreshing can only
+            // 429/400/401 and set the cooldown wait message while the header shows logged in).
+            _adminFreshOtpUntil = Date.now() + 10000;
             setMsg(d().codeSent); // success: let the SIGNED_IN event do landing — do NOT redirect here
           }, function (e) { setMsg(d().wrongCode); });
         });
