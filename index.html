@@ -2770,7 +2770,7 @@
       // rerender never re-fires a refresh during an active cooldown. Timestamps only — no token.
       _adminRefreshCooldownUntil = adminCooldownUntil();
       // order-20261220-225332: build marker for sanitized diagnostics + stale-build guard.
-      var APP_BUILD = "225332";
+      var APP_BUILD = "20261221-172312";
       var _headerAuthCleared = false;  // suppress logged-in header on dead session / 429
       var _gateSessionExpired = false; // gate shows session-expired notice
       // order-20261220-162039: diagnostics log ONCE per state change — token-present flip or
@@ -3042,6 +3042,15 @@
         if (!sb) { host.innerHTML = '<p class="dim">' + esc(al("Cần Supabase để quản lý đặt tour.", "Supabase is required for booking management.")) + "</p>"; return; }
         ensureAdminSession().then(function (session) {
           if (!session) {
+            // order-20261221-hotfix: fresh-OTP grace — a just-verified login must NOT be kicked out
+            // by a transient refresh 429 / storage read miss. ensureAdminSession already re-read
+            // during the grace window (path 4); if it still returned null, do NOT clearAuthDeadEnd
+            // (that shows the "Phiên đã hết hạn" dead-end). Leave the current view; the next auth
+            // event / retry re-runs ensureAdminSession.
+            if (_adminFreshOtpUntil > Date.now()) {
+              adminDiag(false, false, "fresh-otp-kickout-guard");
+              return;
+            }
             // order-20261220-145642: last refresh failure was rate-limited (429) -> show a
             // clear sanitized message and do NOT kick out / signOut; the cooldown lets the
             // admin retry shortly (order-20261220-104743 permits kickout only when the
@@ -4322,6 +4331,12 @@
           // order-20261220-211255: accept 6-8 digits; the FULL code is verified (no truncation).
           if (code.length < 6 || code.length > 8) { setMsg(d().codeRequired); return; }
           if (!sb) { setMsg(d().saveOffline); return; }
+          // order-20261221-hotfix: set the fresh-OTP grace BEFORE verifyOtp. supabase-js fires
+          // SIGNED_IN inside verifyOtp (after _saveSession, before the promise resolves), so the
+          // landing's session re-read can run before the .then() below sets the grace. Setting it
+          // here makes the grace active for the whole verify -> SIGNED_IN -> landing window, so
+          // ensureAdminSession's grace re-read protects the just-verified session.
+          _adminFreshOtpUntil = Date.now() + 10000;
           verifyOtpCode(sb, email, code).then(function (res) {
             if (res.error) { setMsg(d().wrongCode); return; } // sanitized — never log/print token values
             // order-20261220-225332: OTP verify success resets dead-end header/gate state before
