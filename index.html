@@ -2713,6 +2713,15 @@
         try { window.sessionStorage.setItem(ADMIN_REFRESH_COOLDOWN_SS_KEY, String(until)); } catch (e) {}
         try { window.localStorage.setItem(ADMIN_REFRESH_COOLDOWN_LS_KEY, String(until)); } catch (e) {}
       }
+      // order-20261220-203440: mirror of adminSetCooldown — zeroes the module cooldown var and
+      // removes BOTH persisted cooldown keys (sessionStorage per-tab + localStorage xtab). Used
+      // on a FRESH SIGNED_IN so a stale 429 cooldown from an earlier session never survives
+      // logout/login. Timestamps only — NO token values.
+      function adminClearCooldown() {
+        _adminRefreshCooldownUntil = 0;
+        try { window.sessionStorage.removeItem(ADMIN_REFRESH_COOLDOWN_SS_KEY); } catch (e) {}
+        try { window.localStorage.removeItem(ADMIN_REFRESH_COOLDOWN_LS_KEY); } catch (e) {}
+      }
       function adminMarkRefreshStart() {
         try { window.localStorage.setItem(ADMIN_REFRESH_START_LS_KEY, String(Date.now())); } catch (e) {}
       }
@@ -2753,8 +2762,12 @@
       // sessionStorage + localStorage) so rerenders/reloads/other tabs never re-fire a
       // refresh during cooldown; a refresh started in another tab (start marker) also stops
       // this tab from firing a second one. Only timestamps are stored — no token values.
-      function adminSingleFlightRefresh(sb, onDone) {
-        if (Date.now() < adminCooldownUntil()) { onDone(null, "cooldown"); return Promise.resolve(null); }
+      // order-20261220-203440: optional opts.bypassCooldown — callers holding a PRESENT
+      // access_token (expired/near-expiry recovery, 401-query retry) skip the cooldown check;
+      // the single-flight _adminRefreshPromise sharing and the cross-tab start-marker check
+      // still apply. The no-token path keeps honoring the cooldown unchanged.
+      function adminSingleFlightRefresh(sb, onDone, opts) {
+        if (!(opts && opts.bypassCooldown) && Date.now() < adminCooldownUntil()) { onDone(null, "cooldown"); return Promise.resolve(null); }
         if (_adminRefreshPromise) return _adminRefreshPromise;   // concurrent callers share this one
         if (adminOtherTabRefreshing()) { onDone(null, "cooldown"); return Promise.resolve(null); }
         adminMarkRefreshStart(); // timestamp only — visible to other tabs; NO token value stored
@@ -2773,7 +2786,11 @@
           // cooldown still applies so nothing re-fires refreshSession during it.
           var isTerminal = /refresh_token_not_found|invalid refresh token/i.test(em);
           _adminLastRefreshFail = is429 ? "rate-limited-429" : (isTerminal ? "refresh-token-dead" : em);
-          adminSetCooldown(Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS));
+          // order-20261220-203440: set the cooldown ONLY on a real 429 (60s). Terminal
+          // (refresh_token_not_found / invalid refresh token) and other failures keep the
+          // _adminLastRefreshFail marker (gate-expired-msg / kickout paths unchanged) but
+          // set NO cooldown.
+          if (is429) adminSetCooldown(Date.now() + ADMIN_REFRESH_429_COOLDOWN_MS);
           onDone(null, _adminLastRefreshFail);
           return null;
         }, function (err) {
@@ -2783,7 +2800,10 @@
           var is429 = /429|too many requests|rate.?limit/i.test(m);
           var isTerminal = /refresh_token_not_found|invalid refresh token/i.test(m);
           _adminLastRefreshFail = is429 ? "rate-limited-429" : (isTerminal ? "refresh-token-dead" : m);
-          adminSetCooldown(Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS));
+          // order-20261220-203440: set the cooldown ONLY on a real 429 (60s). Terminal and
+          // other failures keep the _adminLastRefreshFail marker (gate-expired-msg / kickout
+          // paths unchanged) but set NO cooldown.
+          if (is429) adminSetCooldown(Date.now() + ADMIN_REFRESH_429_COOLDOWN_MS);
           onDone(null, _adminLastRefreshFail);
           return null;
         });
@@ -2809,7 +2829,9 @@
         }
         return run().then(function (res) {
           if (!res || !res.error || !adminIsAuthError(res.error)) return res;
-          return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }).then(function () {
+          // order-20261220-203440: this refresh fires after a 401 on a query made WITH a
+          // present token -> bypassCooldown (single-flight + cross-tab checks still apply).
+          return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }, { bypassCooldown: true }).then(function () {
             return run(); // retry exactly once
           });
         });
@@ -2848,7 +2870,9 @@
               adminDiag(session_present, access_token_present, "none");
               return s;
             }
-            return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); });
+            // order-20261220-203440: a session WITH an access_token is a real recovery need ->
+            // bypassCooldown (single-flight + cross-tab checks still apply).
+            return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }, { bypassCooldown: true });
           }
           // No token at all -> ONE shared single-flight refresh (cooldown-aware + persisted
           // across rerenders/reloads/tabs). Resolves null during cooldown WITHOUT firing
@@ -4130,6 +4154,14 @@
             AUTH.checked = true;
             renderAuth();
             applyAuthReturn();
+            // order-20261220-203440: a FRESH SIGNED_IN (not TOKEN_REFRESHED / INITIAL_SESSION)
+            // is a fresh login: clear the persisted cooldown (module var + sessionStorage +
+            // localStorage xtab) and reset the stale refresh-failure marker, so a 429 left by
+            // an earlier session never blocks the new session or renders the wait message.
+            if (event === "SIGNED_IN") {
+              adminClearCooldown();
+              _adminLastRefreshFail = "";
+            }
             // order-20261220-200444: an admin email login lands on the Admin page. SIGNED_IN
             // only — never TOKEN_REFRESHED or INITIAL_SESSION replay storms. applyAuthReturn()
             // above owns the ?next=admin magic-link return; the pending-return check keeps the
