@@ -3869,6 +3869,30 @@
       var AUTH = { user: null, role: null, checked: false };
       var GATE_SHOW_ERR = false;
       var AUTH_RETURN_DONE = false;
+      // order-20261220-180439: persisted "logging-out" guard — sessionStorage survives
+      // render()/auth-event re-runs and tab-focus rerenders (a module var does not).
+      // Set synchronously at the logout click BEFORE signOut() so no auth event can
+      // resurrect the logged-in state. Never blocks a fresh successful login.
+      function isLoggingOut() {
+        try { return sessionStorage.getItem("logout-guard") === "1"; } catch (e) { return false; }
+      }
+      function setLoggingOut(on) {
+        try { if (on) sessionStorage.setItem("logout-guard", "1"); else sessionStorage.removeItem("logout-guard"); } catch (e) {}
+      }
+      // order-20261220-180439: drop any stored Supabase auth session so getSession()
+      // cannot resurrect the logged-in header after logout. Key names only — token
+      // values are never read, printed or logged.
+      function clearStoredAuthSession() {
+        try {
+          var store = window.localStorage;
+          var keys = [];
+          for (var i = 0; i < store.length; i++) {
+            var k = store.key(i);
+            if (k && /^sb-.+-auth-token(\.\d+)?$/.test(k)) keys.push(k);
+          }
+          for (var j = 0; j < keys.length; j++) store.removeItem(keys[j]);
+        } catch (e) {}
+      }
       function isAdminRoute() { return (location.hash || "").indexOf("#/admin") === 0; }
       function refreshAuthState() {
         var sb = sbClient();
@@ -3974,7 +3998,9 @@
         if (!sb) { zone.innerHTML = ""; return; }
         sb.auth.getSession().then(function (r) {
           var session = r && r.data && r.data.session;
-          var user = session ? session.user : null;
+          // order-20261220-180439: while the logging-out guard is set, never render the
+          // logged-in header — a stale storage session must not resurrect it.
+          var user = (session && !isLoggingOut()) ? session.user : null;
           if (user) {
             zone.innerHTML =
               '<span class="tx-xs auth-email" style="margin-right:.5rem;">' + esc(user.email || "") + "</span>" +
@@ -3983,8 +4009,22 @@
               '<button type="button" class="btn btn-header tx-sm" id="auth-logout">' + esc(d().logout) + "</button>";
             var lo = document.getElementById("auth-logout");
             if (lo) lo.addEventListener("click", function () {
+              // order-20261220-180439: set the guard SYNCHRONOUSLY before signOut so no
+              // auth event or rerender can resurrect the logged-in state mid-logout.
+              setLoggingOut(true);
               // order-20261220-134601: clear the header even when signOut rejects on a dead session.
-              var clear = function () { AUTH.user = null; AUTH.role = null; renderAuth(); };
+              // order-20261220-180439: the clear callback runs on resolve OR reject and does the
+              // full logout clear: AUTH, Admin backend DOM/data, storage session, homepage.
+              var clear = function () {
+                AUTH.user = null; AUTH.role = null;
+                try { var ab = document.getElementById("admin-backend"); if (ab) ab.innerHTML = ""; } catch (e) {}
+                try { AB_ACTIVE_TAB = "dashboard"; } catch (e) {} // reset admin data/tab state
+                clearStoredAuthSession(); // ensure the storage session is cleared
+                renderAuth(); // guard is set -> renders "Log in"
+                // order-20261220-180439: land on the homepage hash (hashchange -> render()).
+                if ((location.hash || "#/") !== "#/") location.hash = "#/";
+                else render();
+              };
               sb.auth.signOut().then(clear, clear);
             });
           } else {
@@ -4024,7 +4064,23 @@
       function initAuth() {
         var sb = sbClient();
         if (!sb) { AUTH.checked = true; return; }
-        try { sb.auth.onAuthStateChange(function () {
+        try { sb.auth.onAuthStateChange(function (event, session) {
+          // order-20261220-180439: logging-out guard — do NOT resurrect. Keep AUTH logged
+          // out, render "Log in", skip applyAuthReturn() and the admin-route render().
+          if (isLoggingOut()) {
+            if (session) {
+              // order-20261220-180439: a fresh successful login clears the guard so it
+              // never blocks a legitimate re-login.
+              setLoggingOut(false);
+            } else {
+              AUTH.user = null; AUTH.role = null;
+              renderAuth(); // guard is set -> "Log in"
+              // order-20261220-180439: clear the guard once the homepage has settled.
+              var h = location.hash || "#/";
+              if (h === "#/" || h === "#" || h === "#/home") setLoggingOut(false);
+              return; // skip refreshAuthState / applyAuthReturn / render()
+            }
+          }
           renderAuth();
           refreshAuthState().then(function () {
             AUTH.checked = true;
