@@ -163,7 +163,7 @@ Deno.serve(async (req: Request) => {
     })());
     const mail = adminNotificationEmail({ name: q.name, email: q.email, tourName, preferredDate: q.preferred_date, guests: q.guests, lang: "vi" });
     const res = await sendResend({ from: EMAIL_FROM, to: [recipient], reply_to: REPLY_TO_EMAIL || undefined, subject: mail.subject, html: mail.html, text: mail.text });
-    const logErr = await writeLog(admin, { event_type: "new_quote_admin", quote_request_id: qid, recipient, subject: mail.subject, status: res.ok ? "sent" : "failed", provider_message_id: res.messageId || null, error: res.ok ? null : String(res.error || "") });
+    const logErr = await writeLog(admin, { event_type: "new_quote_admin", quote_request_id: qid, recipient, subject: mail.subject, status: res.ok ? "sent" : "failed", sent_at: res.ok ? new Date().toISOString() : null, provider_message_id: res.messageId || null, error: res.ok ? null : String(res.error || "") }); // order-20261220-194833: set sent_at when status='sent'
     return json({ status: res.ok ? "sent" : "failed", error: res.error || null, log_error: logErr }, origin, res.ok ? 200 : 200);
   }
 
@@ -214,7 +214,7 @@ Deno.serve(async (req: Request) => {
   const res = await sendResend({ from: EMAIL_FROM, to: [guestEmail], reply_to: REPLY_TO_EMAIL || undefined, subject: mail.subject, html: mail.html, text: mail.text });
   const logErr = await writeLog(admin, {
     event_type: event, booking_id: targetBooking, quote_request_id: qRef || null, recipient: guestEmail,
-    subject: mail.subject, status: res.ok ? "sent" : "failed", provider_message_id: res.messageId || null, error: res.ok ? null : String(res.error || ""),
+    subject: mail.subject, status: res.ok ? "sent" : "failed", sent_at: res.ok ? new Date().toISOString() : null, provider_message_id: res.messageId || null, error: res.ok ? null : String(res.error || ""), // order-20261220-194833: set sent_at when status='sent'
   });
   return json({ status: res.ok ? "sent" : "failed", error: res.error || null, log_error: logErr }, origin, 200);
 });

@@ -1,7 +1,12 @@
-"""check_site.py — order-20261220-110544: proposal INSERT session hardening gate.
+"""check_site.py — proposal INSERT session hardening gate (order-20261220-110544 lineage).
 
-PASS = index.html contains the 110544 change (ensureAdminSession before the proposal
-insert, no signOut in the proposal path) and the prior fixes are intact.
+PASS = index.html contains the proposal session hardening (ensureAdminSession before the
+proposal insert, no signOut in the proposal path) and the prior fixes are intact.
+
+Note 2026-12-20 (pending-clear audit, order-20261220-194833): the 110544 hardening work
+landed on main under the marker order-20261220-115301 (commit 667d13a, orders
+115301+120044), not under a literal 110544 marker; the gate was re-pointed accordingly.
+The functional checks below are unchanged.
 Run: python check_site.py  (from the project root)
 """
 import os
@@ -22,9 +27,11 @@ if not os.path.exists(HTML):
 
 html = open(HTML, encoding="utf-8").read()
 
-# 1. The 110544 marker must exist (proves the change landed).
-if "order-20261220-110544" not in html:
-    fail("marker order-20261220-110544 missing — proposal session hardening not implemented")
+# 1. The hardening marker must exist (proves the change landed).
+#    Original gate expected "order-20261220-110544"; the work shipped as 115301+120044
+#    (commit 667d13a) under marker "order-20261220-115301". Accept either.
+if "order-20261220-110544" not in html and "order-20261220-115301" not in html:
+    fail("proposal session hardening marker missing (110544/115301) — change not implemented")
 
 # 2. Locate the abProposalForm region (up to the next top-level function).
 start = html.find("function abProposalForm")
@@ -65,6 +72,6 @@ if not m2:
 if "signOut(" in m2.group(0):
     fail("adminSessionError must not call signOut (kickout regression)")
 
-print("PASS: order-20261220-110544 proposal session hardening present; no kickout "
-      "regressions; prior fixes intact.")
+print("PASS: proposal session hardening present (110544 lineage, marker 115301); "
+      "no kickout regressions; prior fixes intact.")
 sys.exit(0)
