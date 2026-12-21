@@ -3807,6 +3807,10 @@
       Object.assign(DICTS.vi, {
         login: "Đăng nhập", logout: "Đăng xuất", emailPlaceholder: "Email của bạn",
         sendLink: "Gửi liên kết", checkEmail: "Kiểm tra email của bạn để đăng nhập.",
+        // order-20261220-203955: 6-digit email OTP login keys (VI) — same tab; magic link is backup.
+        sendCode: "Gửi mã", codePlaceholder: "Mã 6 chữ số", verify: "Xác nhận", resendCode: "Gửi lại mã",
+        codeSent: "Đã gửi mã — kiểm tra email của bạn.", wrongCode: "Mã sai hoặc đã hết hạn. Kiểm tra email và thử lại.",
+        codeRequired: "Nhập mã 6 chữ số.", magicLinkBackup: "Dùng liên kết ma thuật thay thế",
         savedSuccess: "Đã lưu yêu cầu của bạn. Linh sẽ liên lạc sớm.",
         saveOffline: "Không lưu được tự động — hãy gửi yêu cầu bên dưới.",
         emailRequired: "Nhập email của bạn.",
@@ -3823,6 +3827,10 @@
       Object.assign(DICTS.en, {
         login: "Log in", logout: "Log out", emailPlaceholder: "Your email",
         sendLink: "Send link", checkEmail: "Check your email to sign in.",
+        // order-20261220-203955: 6-digit email OTP login keys (EN) — same tab; magic link is backup.
+        sendCode: "Send code", codePlaceholder: "6-digit code", verify: "Verify", resendCode: "Resend code",
+        codeSent: "Code sent — check your email.", wrongCode: "Wrong or expired code. Check your email and try again.",
+        codeRequired: "Enter the 6-digit code.", magicLinkBackup: "Use magic link instead",
         savedSuccess: "Your request is saved. Linh will contact you soon.",
         saveOffline: "Couldn't auto-save — please send your request below.",
         emailRequired: "Enter your email.",
@@ -4018,7 +4026,8 @@
             '<p class="dim">' + esc(al("Vui lòng đăng nhập bằng tài khoản quản trị để truy cập trang này.", "Please log in with an admin account to access this page.")) + "</p>" +
             '<div class="upload-row" style="margin-top:.8rem;">' +
             '<input class="inp tx-sm" id="gate-email" type="email" style="width:220px;" placeholder="' + esc(d().emailPlaceholder) + '">' +
-            '<button type="button" class="btn btn-gold" id="gate-send">' + esc(d().sendLink) + "</button>" +
+            // order-20261220-203955: gate send button now sends a 6-digit code (label sendCode).
+            '<button type="button" class="btn btn-gold" id="gate-send">' + esc(d().sendCode) + "</button>" +
             '<span class="tx-xs" id="gate-msg" style="margin-left:.5rem;"></span></div></div>';
         }
         if (AUTH.role === "admin") return viewAdmin();
@@ -4031,6 +4040,9 @@
           if (AUTH.checked && AUTH.user && AUTH.role === "admin") { wireAdmin(); wireAdminBackend(); wireAdminNav(); }
           return;
         }
+        // order-20261220-203955: admin gate is OTP-first — send a 6-digit code. Verify success
+        // needs NO manual redirect: the SIGNED_IN landing logic (order-200444, ~line 4166) puts
+        // the admin on #/admin automatically. Magic link stays as BACKUP (?next=admin).
         send.addEventListener("click", function () {
           var emailEl = document.getElementById("gate-email");
           var msg = document.getElementById("gate-msg");
@@ -4038,11 +4050,22 @@
           if (!email) { if (msg) msg.textContent = d().emailRequired; return; }
           var sb = sbClient();
           if (!sb) { if (msg) msg.textContent = d().saveOffline; return; }
-          var redirect = window.location.origin + window.location.pathname + "?next=admin";
-          sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: redirect } }).then(function (res) {
+          sendOtpCode(sb, email).then(function (res) {
             if (res.error) { if (msg) msg.textContent = res.error.message; return; }
             var zone = document.getElementById("admin-gate");
-            if (zone) zone.innerHTML = '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1><p class="dim">' + esc(d().checkEmail) + "</p>";
+            if (!zone) return;
+            __otpState.email = email;
+            __otpState.sentAt = Date.now();
+            var magicLinkHandler = function () { // BACKUP: existing ?next=admin magic-link redirect
+              sendMagicLink(sb, email, window.location.origin + window.location.pathname + "?next=admin").then(function (r2) {
+                var m = document.getElementById("gate-msg");
+                if (r2.error) { if (m) m.textContent = r2.error.message; return; }
+                zone.innerHTML = '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1><p class="dim">' + esc(d().checkEmail) + "</p>";
+              }, function (e) { var m = document.getElementById("gate-msg"); if (m) m.textContent = String(e); });
+            };
+            // order-20261220-203955: keep the Admin title; render the OTP code form below it.
+            zone.innerHTML = '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1><div id="gate-otp"></div>';
+            renderOtpForm(document.getElementById("gate-otp"), email, "gate", magicLinkHandler);
           }, function (e) { if (msg) msg.textContent = String(e); });
         });
       }
@@ -4104,12 +4127,85 @@
         });
       }
 
+      // order-20261220-203955: 6-digit email OTP login (same tab). Magic link kept as backup.
+      var __otpState = { email: "", sentAt: 0, timer: 0 };
+      function otpResendCooldownMs() { try { return window.__loginResendCooldownMs || 60000; } catch (e) { return 60000; } }
+      function sendOtpCode(sb, email) {           // CODE path: no emailRedirectTo -> Le's {{ .Token }} template
+        return sb.auth.signInWithOtp({ email: email });
+      }
+      function sendMagicLink(sb, email, redirect) { // BACKUP path: unchanged magic-link behavior
+        return sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: redirect } });
+      }
+      function verifyOtpCode(sb, email, code) {
+        return sb.auth.verifyOtp({ email: email, token: code, type: "email" });
+      }
+      // order-20261220-203955: renders the OTP code form into zone. Markup is built ONLY from
+      // i18n strings (d().*) + static ids/labels — the email/token NEVER reaches innerHTML.
+      function renderOtpForm(zone, email, prefix, onMagicLink) {
+        if (__otpState.timer) { clearInterval(__otpState.timer); __otpState.timer = 0; } // clear previous timer first
+        var msgId = prefix + "-msg";
+        zone.innerHTML =
+          '<input class="inp tx-xs" id="' + prefix + '-code" type="text" inputmode="numeric" maxlength="6" style="width:130px;margin-right:.4rem;" placeholder="' + esc(d().codePlaceholder) + '">' +
+          '<button type="button" class="btn btn-gold tx-sm" id="' + prefix + '-verify">' + esc(d().verify) + "</button>" +
+          '<button type="button" class="btn tx-sm" id="' + prefix + '-resend" style="margin-left:.4rem;" disabled>' + esc(d().resendCode) + "</button>" +
+          '<button type="button" class="btn tx-sm" id="' + prefix + '-magiclink" style="margin-left:.4rem;">' + esc(d().magicLinkBackup) + "</button>" +
+          '<span class="tx-xs" id="' + msgId + '" style="margin-left:.5rem;"></span>';
+        var codeEl = document.getElementById(prefix + "-code");
+        var verifyBtn = document.getElementById(prefix + "-verify");
+        var resendBtn = document.getElementById(prefix + "-resend");
+        var magicBtn = document.getElementById(prefix + "-magiclink");
+        var msg = document.getElementById(msgId);
+        var sb = sbClient();
+        function setMsg(t) { if (msg) msg.textContent = t; }
+        function clearTimer() { if (__otpState.timer) { clearInterval(__otpState.timer); __otpState.timer = 0; } }
+        function updateResend() {
+          if (!resendBtn || !resendBtn.isConnected) { clearTimer(); return; } // guard element existence
+          var remain = __otpState.sentAt + otpResendCooldownMs() - Date.now();
+          if (remain <= 0) {
+            resendBtn.disabled = false;
+            resendBtn.textContent = d().resendCode;
+            clearTimer();
+          } else {
+            resendBtn.disabled = true;
+            resendBtn.textContent = d().resendCode + " (" + Math.ceil(remain / 1000) + "s)";
+          }
+        }
+        updateResend();
+        if (resendBtn && resendBtn.isConnected && __otpState.sentAt + otpResendCooldownMs() > Date.now()) {
+          __otpState.timer = setInterval(updateResend, 1000); // countdown text every second
+        }
+        if (verifyBtn) verifyBtn.addEventListener("click", function () {
+          var code = codeEl ? String(codeEl.value || "").trim() : "";
+          if (code.length !== 6) { setMsg(d().codeRequired); return; }
+          if (!sb) { setMsg(d().saveOffline); return; }
+          verifyOtpCode(sb, email, code).then(function (res) {
+            if (res.error) { setMsg(d().wrongCode); return; } // sanitized — never log/print token values
+            setMsg(d().codeSent); // success: let the SIGNED_IN event do landing — do NOT redirect here
+          }, function (e) { setMsg(d().wrongCode); });
+        });
+        if (resendBtn) resendBtn.addEventListener("click", function () {
+          if (!sb) { setMsg(d().saveOffline); return; }
+          sendOtpCode(sb, email).then(function (res) {
+            if (res.error) { setMsg(res.error.message); return; }
+            __otpState.sentAt = Date.now(); // restart cooldown
+            clearTimer();
+            updateResend();
+            if (__otpState.sentAt + otpResendCooldownMs() > Date.now()) {
+              __otpState.timer = setInterval(updateResend, 1000);
+            }
+          }, function (e) { setMsg(String(e)); });
+        });
+        if (magicBtn) magicBtn.addEventListener("click", function () { onMagicLink(); });
+      }
+
+      // order-20261220-203955: showLogin is OTP-first — send a 6-digit code in the SAME tab;
+      // the magic link is kept only as a BACKUP button inside the code form.
       function showLogin() {
         var zone = document.getElementById("auth-zone");
         if (!zone) return;
         zone.innerHTML =
           '<input class="inp tx-xs" id="auth-email" type="email" style="width:170px;margin-right:.4rem;" placeholder="' + esc(d().emailPlaceholder) + '">' +
-          '<button type="button" class="btn btn-header tx-sm" id="auth-send">' + esc(d().sendLink) + "</button>" +
+          '<button type="button" class="btn btn-header tx-sm" id="auth-send">' + esc(d().sendCode) + "</button>" +
           '<span class="tx-xs" id="auth-msg" style="margin-left:.5rem;"></span>';
         var send = document.getElementById("auth-send");
         if (send) send.addEventListener("click", function () {
@@ -4119,12 +4215,18 @@
           if (!email) { if (msg) msg.textContent = d().emailRequired; return; }
           var sb = sbClient();
           if (!sb) { if (msg) msg.textContent = d().saveOffline; return; }
-          sb.auth.signInWithOtp({
-            email: email,
-            options: { emailRedirectTo: window.location.origin + window.location.pathname }
-          }).then(function (res) {
+          sendOtpCode(sb, email).then(function (res) {
             if (res.error) { if (msg) msg.textContent = res.error.message; return; }
-            zone.innerHTML = '<span class="tx-xs">' + esc(d().checkEmail) + "</span>";
+            __otpState.email = email;
+            __otpState.sentAt = Date.now();
+            var magicLinkHandler = function () { // BACKUP path: unchanged magic-link behavior
+              sendMagicLink(sb, email, window.location.origin + window.location.pathname).then(function (r2) {
+                var m = document.getElementById("auth-msg");
+                if (r2.error) { if (m) m.textContent = r2.error.message; return; }
+                zone.innerHTML = '<span class="tx-xs">' + esc(d().checkEmail) + "</span>";
+              }, function (e) { var m = document.getElementById("auth-msg"); if (m) m.textContent = String(e); });
+            };
+            renderOtpForm(zone, email, "auth", magicLinkHandler);
           }, function (e) { if (msg) msg.textContent = String(e); });
         });
       }
@@ -4172,6 +4274,12 @@
             if (event === "SIGNED_IN" && AUTH.role === "admin" && !isAdminRoute() && nextAdmin !== "admin") {
               location.hash = "#/admin";
               render(); // admin gate -> viewAdmin + wireAdminBackend load the Admin backend
+            }
+            // order-20261220-203955: a fresh guest login lands on My Trips (never INITIAL_SESSION,
+            // never TOKEN_REFRESHED; the 180439 logging-out guard above already returned for logouts).
+            if (event === "SIGNED_IN" && AUTH.role !== "admin") {
+              var h0 = location.hash || "#/";
+              if (h0 !== "#/my-trips") { location.hash = "#/my-trips"; render(); }
             }
             if (isAdminRoute()) render();
           });
