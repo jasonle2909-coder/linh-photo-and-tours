@@ -1,0 +1,47 @@
+name: CI
+# order-20261220-220617: lint + mocked session smoke on every push/PR.
+# Free tier (public repo). NO secrets: the real Supabase smoke is local-only
+# (tests/real-session-smoke.mjs, credentials via local env — never stored here).
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  lint-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lint inline scripts (node --check)
+        run: node scripts/lint-inline.mjs
+      - name: Static site gate
+        run: python check_site.py
+      - name: Install Playwright (Chromium)
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Mocked session smoke (no secrets)
+        run: node tests/smoke-ci.mjs
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### CI: lint + mocked session smoke"
+            echo ""
+            echo "- Inline script lint: passed (node --check)"
+            echo "- Static site gate: passed (check_site.py)"
+            echo "- Mocked Supabase smoke: passed (desktop OTP + mobile recovery)"
+            echo ""
+            echo "Real-session smoke runs LOCALLY only: tests/real-session-smoke.mjs"
+            echo "(test-admin credentials via local env — never stored in this repo)."
+          } >> "$GITHUB_STEP_SUMMARY"

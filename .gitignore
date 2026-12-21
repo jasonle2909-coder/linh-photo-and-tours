@@ -5,3 +5,4 @@ tools/
 task.md
 project.json
 __pycache__/
+node_modules/

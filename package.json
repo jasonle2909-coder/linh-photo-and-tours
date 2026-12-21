@@ -1,0 +1,13 @@
+{
+  "name": "linh-photo-and-tours",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Linh Photo and Tours site (static, GitHub Pages) + CI checks",
+  "scripts": {
+    "lint": "node scripts/lint-inline.mjs",
+    "smoke": "node tests/smoke-ci.mjs",
+    "real-smoke": "node tests/real-session-smoke.mjs"
+  },
+  "engines": { "node": ">=18" },
+  "devDependencies": { "playwright": "1.66.1" }
+}
