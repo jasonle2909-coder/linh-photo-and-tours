@@ -527,6 +527,255 @@
     <script src="backend/config.js"></script>
     <script>
       "use strict";
+      /* ---------- Auth-trace telemetry (DEBUG-ONLY; order-20261221-trace) ----------
+         Sanitized browser evidence for the session-loop bug. ACTIVE only when
+         location.search contains debug=auth OR localStorage["linh-debug-auth"] === "1";
+         otherwise this IIFE returns immediately -> zero behavior change (no panel, no
+         extra network, no sessionStorage writes, no fetch wrapper, no extra listeners).
+         TELEMETRY ONLY: never calls render/auth/refresh functions, never adds timers that
+         re-render, never throws (t() is fully guarded), and NEVER records token values,
+         OTP codes, emails, passwords, JWTs, cookies or secrets -- only booleans, deltas
+         (ms), category strings and storage key NAMES. */
+      (function () {
+        try {
+          var active = false;
+          try { active = /[?&]debug=auth\b/.test(location.search || "") || window.localStorage.getItem("linh-debug-auth") === "1"; } catch (e) {}
+          if (!active) return;
+
+          var MAX = 300, KEEP_HEAD = 100, KEEP_TAIL = 200;
+          var KEY = "linh-auth-trace";
+          var evs = [], seq = 0, dropped = 0, restored = false;
+          var t0 = Date.now();
+          var lastRoute = "";
+          try { lastRoute = location.hash || "#/"; } catch (e) {}
+
+          // restore a persisted trace (survives reloads within the same tab session)
+          try {
+            var raw = window.sessionStorage.getItem(KEY);
+            if (raw) {
+              var obj = JSON.parse(raw);
+              if (obj && Array.isArray(obj.events)) {
+                evs = obj.events.slice(-MAX);
+                dropped = Number(obj.dropped) || 0;
+                seq = Number(obj.seq) || evs.length;
+                restored = true;
+              }
+            }
+          } catch (e) {}
+
+          var panel = null, panelCount = null, panelBuilt = false;
+
+          function traceJSON() {
+            return JSON.stringify({ restored: restored, dropped: dropped, seq: seq, max: MAX, events: evs }, null, 2);
+          }
+          function updatePanel() {
+            try { if (panelCount) panelCount.textContent = "auth trace: " + evs.length + " events (dropped: " + dropped + ")" + (restored ? " [restored]" : ""); } catch (e) {}
+          }
+          function flush() {
+            try { window.sessionStorage.setItem(KEY, JSON.stringify({ seq: seq, dropped: dropped, events: evs })); } catch (e) {}
+            updatePanel();
+          }
+          var flushTimer = 0;
+          function scheduleFlush() {
+            if (flushTimer) return;
+            flushTimer = setTimeout(function () { flushTimer = 0; flush(); }, 250);
+          }
+          function copyTrace() {
+            var txt = traceJSON();
+            try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt); return; } } catch (e) {}
+            try {
+              var ta = document.createElement("textarea");
+              ta.value = txt; ta.style.cssText = "position:fixed;opacity:0;left:-9999px;";
+              document.body.appendChild(ta); ta.select();
+              document.execCommand("copy");
+              document.body.removeChild(ta);
+            } catch (e) {}
+          }
+          function downloadTrace() {
+            try {
+              var blob = new Blob([traceJSON()], { type: "application/json" });
+              var url = URL.createObjectURL(blob);
+              var a = document.createElement("a");
+              a.href = url; a.download = "linh-auth-trace.json";
+              document.body.appendChild(a); a.click(); document.body.removeChild(a);
+              setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e2) {} }, 1000);
+            } catch (e) {}
+          }
+          function clearTrace() {
+            evs = []; seq = 0; dropped = 0; restored = false;
+            try { window.sessionStorage.removeItem(KEY); } catch (e) {}
+            updatePanel();
+          }
+          function buildPanel() {
+            if (panel || panelBuilt) return;
+            panelBuilt = true;
+            panel = document.createElement("div");
+            panel.id = "linh-auth-trace-panel";
+            panel.style.cssText = "position:fixed;bottom:8px;right:8px;z-index:99999;background:#111;color:#eee;font:11px/1.4 monospace;padding:6px 8px;border-radius:6px;pointer-events:auto;max-width:280px;";
+            panelCount = document.createElement("div");
+            panel.appendChild(panelCount);
+            var row = document.createElement("div");
+            row.style.cssText = "margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;";
+            function mkbtn(label, fn) {
+              var b = document.createElement("button");
+              b.type = "button"; b.textContent = label;
+              b.style.cssText = "font:10px monospace;padding:2px 6px;cursor:pointer;background:#333;color:#eee;border:1px solid #555;border-radius:4px;";
+              b.addEventListener("click", function () { try { fn(); } catch (e) {} });
+              return b;
+            }
+            row.appendChild(mkbtn("Copy trace JSON", copyTrace));
+            row.appendChild(mkbtn("Download trace JSON", downloadTrace));
+            row.appendChild(mkbtn("Clear trace", clearTrace));
+            panel.appendChild(row);
+            document.body.appendChild(panel);
+            updatePanel();
+          }
+
+          // stack-top function NAME only (never full stacks); skips module-internal frames
+          function who() {
+            try {
+              var lines = String(new Error().stack || "").split("\n");
+              for (var i = 1; i < lines.length && i < 10; i++) {
+                var name = lines[i].replace(/^\s*at\s+/, "").split("(")[0].trim();
+                if (!name) continue;
+                if (name.indexOf("linhTrace") >= 0 || name.indexOf("who") >= 0 || name === "t") continue;
+                name = name.replace(/^async\s+/, "");
+                var dot = name.lastIndexOf(".");
+                if (dot >= 0) name = name.slice(dot + 1);
+                if (!name || name.indexOf("/") >= 0 || name.indexOf(":") >= 0) return "?";
+                return name;
+              }
+            } catch (e) {}
+            return "?";
+          }
+
+          // READ-ONLY DOM probe: gate / dashboard / static header / login-panel state
+          function domState() {
+            var o = {};
+            try {
+              var gate = document.getElementById("admin-gate");
+              var backend = document.getElementById("admin-backend");
+              var az = document.getElementById("auth-zone");
+              var lp = document.getElementById("login-panel");
+              o.gate = gate ? "present" : "absent";
+              o.dashboard = backend ? ((backend.innerHTML && backend.innerHTML.length) ? "rendered" : "empty") : "absent";
+              o.staticHeader = az ? (az.querySelector("#auth-logout") ? "logged-in" : (az.querySelector("#auth-login") ? "guest" : "cleared")) : "absent";
+              o.loginPanelHidden = lp ? !!lp.hidden : null;
+            } catch (e) {}
+            return o;
+          }
+
+          // path category ONLY -- never query strings, headers or bodies
+          function catPath(u) {
+            try {
+              var s = String(u || "");
+              var qi = s.indexOf("?"); if (qi >= 0) s = s.slice(0, qi);
+              if (/\/auth\/v1\/token/.test(s)) return "auth-token";
+              if (/\/auth\/v1\/verify/.test(s)) return "auth-verify";
+              if (/\/auth\/v1\/signup/.test(s)) return "auth-signup";
+              if (/\/rest\/v1\//.test(s)) return "rest";
+              return "other";
+            } catch (e) { return "other"; }
+          }
+
+          function t(type, fields) {
+            try {
+              var ev = {
+                seq: ++seq,
+                t_ms: Date.now() - t0,
+                iso: new Date().toISOString(),
+                build: (typeof APP_BUILD !== "undefined" && APP_BUILD) || "?",
+                route: (function () { try { return location.hash || "#/"; } catch (e) { return "?"; } })(),
+                vis: (function () { try { return document.visibilityState || "?"; } catch (e) { return "?"; } })(),
+                type: String(type || "?"),
+                who: who()
+              };
+              if (fields) {
+                for (var k in fields) {
+                  if (!Object.prototype.hasOwnProperty.call(fields, k)) continue;
+                  var v = fields[k];
+                  if (v === undefined || v === null) continue;
+                  ev[k] = v;
+                }
+              }
+              evs.push(ev);
+              if (evs.length > MAX) {
+                dropped += evs.length - KEEP_HEAD - KEEP_TAIL;
+                evs = evs.slice(0, KEEP_HEAD).concat(evs.slice(-KEEP_TAIL));
+              }
+              updatePanel();
+              scheduleFlush();
+            } catch (e) {}
+          }
+
+          window.__linhTrace = { t: t, active: true, flush: flush, domState: domState, stats: function () { return { restored: restored, dropped: dropped, seq: seq }; } };
+
+          // fetch pass-through wrapper (debug-only): records { pathCategory, method, status,
+          // durationMs }; ALWAYS returns the ORIGINAL promise/response untouched.
+          try {
+            var origFetch = window.fetch;
+            if (typeof origFetch === "function") {
+              window.fetch = function (input, init) {
+                var cat = "other", method = "GET", start = 0;
+                try {
+                  var url = (typeof input === "string") ? input : ((input && input.url) || "");
+                  method = String((init && init.method) || (input && input.method) || "GET").toUpperCase();
+                  cat = catPath(url);
+                  start = Date.now();
+                } catch (e) {}
+                var p;
+                try { p = origFetch.apply(this, arguments); } catch (err) {
+                  try { t("fetch-err", { cat: cat, method: method, durationMs: Date.now() - start, errName: (err && err.name) || "error", sync: true }); } catch (e) {}
+                  throw err;
+                }
+                try {
+                  if (p && typeof p.then === "function") {
+                    p.then(function (res) {
+                      try { t("fetch", { cat: cat, method: method, status: res ? res.status : 0, durationMs: Date.now() - start }); } catch (e) {}
+                    }, function (err) {
+                      try { t("fetch-err", { cat: cat, method: method, durationMs: Date.now() - start, errName: (err && err.name) || "error" }); } catch (e) {}
+                    });
+                  }
+                } catch (e) {}
+                return p;
+              };
+            }
+          } catch (e) {}
+
+          // panel (debug-only): small fixed bottom-right box; pointer-events auto on the panel only
+          try {
+            if (document.body) buildPanel();
+            else document.addEventListener("DOMContentLoaded", function () { try { buildPanel(); } catch (e) {} });
+          } catch (e) {}
+
+          // immediate flush on tab close; route-change + storage-event listeners ONLY when active
+          try { window.addEventListener("pagehide", function () { try { flush(); } catch (e) {} }); } catch (e) {}
+          try { window.addEventListener("beforeunload", function () { try { flush(); } catch (e) {} }); } catch (e) {}
+          try {
+            window.addEventListener("hashchange", function () {
+              try {
+                var r = location.hash || "#/";
+                if (r !== lastRoute) { lastRoute = r; t("route-change", { route: r }); }
+              } catch (e) {}
+            });
+          } catch (e) {}
+          try {
+            window.addEventListener("storage", function (e) {
+              try {
+                var k = (e && e.key == null) ? "(all-keys-cleared)" : String(e.key);
+                if (k === "linh-auth-trace") return; // ignore our own trace key -> no cross-tab ping-pong
+                var kind = "other";
+                if (/^sb-.+-auth-token(\.\d+)?$/.test(k)) kind = "supabase-auth-token";
+                else if (k === "linh-admin-refresh-cooldown-until" || k === "linh-admin-refresh-cooldown-until-xtab") kind = "refresh-cooldown";
+                else if (k === "linh-admin-refresh-started") kind = "refresh-start";
+                else if (k === "logout-guard") kind = "logout-guard";
+                else if (k === "linh-build-reload-guard") kind = "build-guard";
+                t("storage-event", { key: k, kind: kind, xtab: true }); // key NAME + category only -- never values
+              } catch (e) {}
+            });
+          } catch (e) {}
+        } catch (e) {}
+      })();
       /* ---------- Copy: Vietnamese (primary) and English, as on the main site ---------- */
       var DICTS = {
         vi: {
@@ -2779,6 +3028,7 @@
       // order-20261220-225332: build tracked with sanitized diag state (booleans/categories/build only).
       var _adminDiagLast = { session_present: null, access_token_present: null, refresh_error: null, build: null };
       function adminDiagLine() {
+        try { window.__linhTrace && window.__linhTrace.t("admin-diag-line", { session_present: _adminDiagLast.session_present, token_present: _adminDiagLast.access_token_present, refresh_error: _adminDiagLast.refresh_error }); } catch (e) {}
         // order-20261220-225332: build= + APP_BUILD appended — sanitized: booleans/categories/build ONLY.
         console.warn("[session-guard order-20261220-134601] session_present=" + _adminDiagLast.session_present + " access_token_present=" + _adminDiagLast.access_token_present + " refresh_error=" + _adminDiagLast.refresh_error + " build=" + APP_BUILD);
       }
@@ -2805,9 +3055,11 @@
           fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
             if (!r || !r.ok) return;
             return r.json().then(function (v) {
+              try { window.__linhTrace && window.__linhTrace.t("stale-build-check", { loaded: APP_BUILD, live: (v && v.build) || null, result: (!v || v.build === APP_BUILD) ? "in-sync" : "stale" }); } catch (e) {}
               if (!v || v.build === APP_BUILD) return; // in sync
               var guard = false;
               try { guard = !!sessionStorage.getItem("linh-build-reload-guard"); } catch (e) {}
+              try { window.__linhTrace && window.__linhTrace.t("stale-build-decision", { guard: !!guard, action: guard ? "visible-reload-button" : "auto-reload-once" }); } catch (e) {}
               if (guard) { showStaleBuildAction(); return; } // already reloaded once -> visible action only
               try { sessionStorage.setItem("linh-build-reload-guard", "1"); } catch (e) {}
               location.reload(); // exactly one reload
@@ -2837,14 +3089,19 @@
       // the single-flight _adminRefreshPromise sharing and the cross-tab start-marker check
       // still apply. The no-token path keeps honoring the cooldown unchanged.
       function adminSingleFlightRefresh(sb, onDone, opts) {
+        try { if (window.__linhTrace && !(opts && opts.bypassCooldown) && Date.now() < adminCooldownUntil()) window.__linhTrace.t("refresh-result", { cat: "cooldown", waitMs: adminCooldownUntil() - Date.now() }); } catch (e) {}
         if (!(opts && opts.bypassCooldown) && Date.now() < adminCooldownUntil()) { onDone(null, "cooldown"); return Promise.resolve(null); }
+        try { if (window.__linhTrace && _adminRefreshPromise) window.__linhTrace.t("refresh-result", { cat: "shared-inflight" }); } catch (e) {}
         if (_adminRefreshPromise) return _adminRefreshPromise;   // concurrent callers share this one
+        try { if (window.__linhTrace && adminOtherTabRefreshing()) window.__linhTrace.t("refresh-result", { cat: "cooldown-xtab" }); } catch (e) {}
         if (adminOtherTabRefreshing()) { onDone(null, "cooldown"); return Promise.resolve(null); }
+        try { window.__linhTrace && window.__linhTrace.t("refresh-start", {}); } catch (e) {}
         adminMarkRefreshStart(); // timestamp only — visible to other tabs; NO token value stored
         _adminRefreshPromise = sb.auth.refreshSession().then(function (r2) {
           _adminRefreshPromise = null;
           adminClearRefreshStart();
           var s2 = r2 && r2.data && r2.data.session;
+          try { if (window.__linhTrace && s2 && s2.access_token) window.__linhTrace.t("refresh-result", { cat: "ok" }); } catch (e) {}
           if (s2 && s2.access_token) { refreshAuthState(); onDone(s2, "ok"); return s2; }
           // order-20261220-145642: supabase-js RESOLVES with an error object on failure
           // (it does not reject), so detect a rate-limit (429) here too, not only in reject.
@@ -2856,6 +3113,7 @@
           // cooldown still applies so nothing re-fires refreshSession during it.
           var isTerminal = /refresh_token_not_found|invalid refresh token/i.test(em);
           _adminLastRefreshFail = is429 ? "rate-limited-429" : (isTerminal ? "refresh-token-dead" : em);
+          try { window.__linhTrace && window.__linhTrace.t("refresh-result", { cat: _adminLastRefreshFail, is429: is429, terminal: isTerminal }); } catch (e) {}
           // order-20261220-203440: set the cooldown ONLY on a real 429 (60s). Terminal
           // (refresh_token_not_found / invalid refresh token) and other failures keep the
           // _adminLastRefreshFail marker (gate-expired-msg / kickout paths unchanged) but
@@ -2870,6 +3128,7 @@
           var is429 = /429|too many requests|rate.?limit/i.test(m);
           var isTerminal = /refresh_token_not_found|invalid refresh token/i.test(m);
           _adminLastRefreshFail = is429 ? "rate-limited-429" : (isTerminal ? "refresh-token-dead" : m);
+          try { window.__linhTrace && window.__linhTrace.t("refresh-result", { cat: _adminLastRefreshFail, is429: is429, terminal: isTerminal }); } catch (e) {}
           // order-20261220-203440: set the cooldown ONLY on a real 429 (60s). Terminal and
           // other failures keep the _adminLastRefreshFail marker (gate-expired-msg / kickout
           // paths unchanged) but set NO cooldown.
@@ -2909,6 +3168,7 @@
         });
       }
       function ensureAdminSession() {
+        try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-enter", {}); } catch (e) {}
         var sb = sbClient();
         if (!sb) return Promise.resolve(null);
         // order-20261220-134601: sanitized session-readiness diagnostic — capture booleans +
@@ -2918,6 +3178,7 @@
         // not on every call; the guard USES the present access_token with NO pre-refresh.
         return sb.auth.getSession().then(function (r) {
           var s = r && r.data && r.data.session;
+          try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "ensureAdminSession", present: !!s }); } catch (e) {}
           var session_present = !!s;
           var access_token_present = !!(s && s.access_token);
           // order-20261220-145642: valid token (not near expiry) -> reuse it, NO refresh.
@@ -2940,6 +3201,7 @@
             if (expMs > 0 && expMs < 1e12) expMs *= 1000;
             if (!s.expires_at || expMs > Date.now() + 30000) {
               adminDiag(session_present, access_token_present, "none");
+              try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-path", { path: "valid-token-reuse", freshOtpDeltaMs: _adminFreshOtpUntil - Date.now() }); } catch (e) {}
               return s;
             }
             // order-20261220-203440: a session WITH an access_token is a real recovery need ->
@@ -2949,10 +3211,12 @@
             // cooldown wait message. Resolve null WITHOUT the marker (normal re-login msg).
             if (!adminHasRefreshToken()) {
               adminDiag(session_present, access_token_present, "no-refresh-token");
+              try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-path", { path: "expired-token-no-refresh-token", freshOtpDeltaMs: _adminFreshOtpUntil - Date.now() }); } catch (e) {}
               return Promise.resolve(null);
             }
             // order-20261220-225332: DROP bypassCooldown on the expired-token path — cooldown
             // honored; max one refresh attempt per 60s across tabs. Single-flight kept.
+            try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-path", { path: "expired-token-refresh", freshOtpDeltaMs: _adminFreshOtpUntil - Date.now() }); } catch (e) {}
             return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); });
           }
           // order-20261220-213315: fresh-OTP grace — within 10s of a successful OTP verify a null
@@ -2961,11 +3225,13 @@
           // window. If still null after the grace window, resolve null WITHOUT the 429 marker
           // (normal re-login message, no cooldown wait).
           if (_adminFreshOtpUntil > Date.now()) {
+            try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-path", { path: "grace-reread", freshOtpDeltaMs: _adminFreshOtpUntil - Date.now() }); } catch (e) {}
             var __reads = 0;
             var __reread = function () {
               __reads++;
               return sb.auth.getSession().then(function (r2) {
                 var s2 = r2 && r2.data && r2.data.session;
+                try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "grace-reread", present: !!s2 }); } catch (e) {}
                 if (s2 && s2.access_token) { adminDiag(true, true, "fresh-otp-reread"); return s2; }
                 if (__reads < 3) {
                   return new Promise(function (res2) { setTimeout(function () { res2(__reread()); }, 250); });
@@ -2984,8 +3250,10 @@
           // WITHOUT the 429 marker (normal re-login message, no cooldown wait).
           if (!adminHasRefreshToken()) {
             adminDiag(false, false, "no-refresh-token");
+            try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-path", { path: "no-session-no-refresh-token", freshOtpDeltaMs: _adminFreshOtpUntil - Date.now() }); } catch (e) {}
             return Promise.resolve(null);
           }
+          try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-path", { path: "no-session-refresh", freshOtpDeltaMs: _adminFreshOtpUntil - Date.now() }); } catch (e) {}
           return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiag(session_present, access_token_present, cat); });
         }, function (err) { adminDiag(false, false, "getSession-rejected: " + safeErrText(err)); return null; });
       }
@@ -3017,6 +3285,7 @@
       }
       // Kick to the login gate ONLY when the session is truly absent/refresh failed.
       function kickoutToLogin() {
+        try { window.__linhTrace && window.__linhTrace.t("kickoutToLogin", { reason: AUTH.user ? "sign-out" : "already-at-gate" }); } catch (e) {}
         if (!AUTH.user) return; // already at the gate — avoids render loops
         var sb = sbClient();
         if (sb) sb.auth.signOut();
@@ -3025,6 +3294,8 @@
         if (typeof render === "function") render();
       }
       function wireAdminBackend() {
+        try { window.__linhTrace && window.__linhTrace.t("wireAdminBackend-enter", {}); } catch (e) {}
+        try { window.__linhTrace && window.__linhTrace.t("admin-dom-state", { where: "wireAdminBackend", dom: window.__linhTrace.domState() }); } catch (e) {}
         // order-20261220-201101: keep aria-expanded in sync on every admin-group disclosure.
         if (!window.__adminToggleWired) {
           window.__adminToggleWired = true;
@@ -3041,6 +3312,7 @@
         var sb = sbClient();
         if (!sb) { host.innerHTML = '<p class="dim">' + esc(al("Cần Supabase để quản lý đặt tour.", "Supabase is required for booking management.")) + "</p>"; return; }
         ensureAdminSession().then(function (session) {
+          try { window.__linhTrace && window.__linhTrace.t("wireAdminBackend-exit", { session_present: !!session }); } catch (e) {}
           if (!session) {
             // order-20261221-hotfix: fresh-OTP grace — a just-verified login must NOT be kicked out
             // by a transient refresh 429 / storage read miss. ensureAdminSession already re-read
@@ -3886,6 +4158,7 @@
          plus #/admin for this static copy's editor. Old links land
          where the Space sends them. */
       function render() {
+        try { window.__linhTrace && window.__linhTrace.t("render", { route: location.hash || "#/" }); } catch (e) {}
         stopAlbum();
         closeMenu();
         var raw = location.hash.replace(/^#\/?/, "");
@@ -4049,6 +4322,7 @@
           if (!sb) return Promise.resolve(false);
           return sb.auth.getSession().then(function (r) {
             var session = r && r.data && r.data.session;
+            try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "saveQuoteRequest", present: !!session }); } catch (e) {}
             if (session && session.user) row.created_by = session.user.id;
             if (!row.id) row.id = newQuoteId();
             return sb.from("quote_requests").insert([row]).then(
@@ -4101,6 +4375,7 @@
       // when the session is dead or refresh is rate-limited. Clears the dead local auth session
       // safely; stays on #/admin; no refresh loop; no proposal/email side effects.
       function clearAuthDeadEnd(expired) {
+        try { window.__linhTrace && window.__linhTrace.t("clearAuthDeadEnd", { reason: expired ? "session-expired" : "clear" }); } catch (e) {}
         _headerAuthCleared = true;
         _gateSessionExpired = !!expired;
         AUTH.user = null; AUTH.role = null;
@@ -4114,6 +4389,7 @@
         if (!sb) { AUTH.user = null; AUTH.role = null; return Promise.resolve(); }
         return sb.auth.getSession().then(function (r) {
           var session = r && r.data && r.data.session;
+          try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "refreshAuthState", present: !!session }); } catch (e) {}
           AUTH.user = session ? session.user : null;
           AUTH.role = null;
           if (!AUTH.user) return;
@@ -4179,6 +4455,7 @@
           '<p class="dim">' + esc(al("Tài khoản này không có quyền truy cập trang quản trị.", "This account does not have access to the admin page.")) + "</p></div>";
       }
       function wireAdminGate() {
+        try { window.__linhTrace && window.__linhTrace.t("wireAdminGate", { dom: window.__linhTrace.domState() }); } catch (e) {}
         var send = document.getElementById("gate-send");
         if (!send) {
           if (AUTH.checked && AUTH.user && AUTH.role === "admin") { wireAdmin(); wireAdminBackend(); wireAdminNav(); }
@@ -4233,11 +4510,13 @@
         if (!sb) { zone.innerHTML = ""; return; }
         sb.auth.getSession().then(function (r) {
           var session = r && r.data && r.data.session;
+          try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "renderAuth", present: !!session }); } catch (e) {}
           // order-20261220-180439: while the logging-out guard is set, never render the
           // logged-in header — a stale storage session must not resurrect it.
           // order-20261220-225332: _headerAuthCleared suppresses the logged-in header on a
           // dead session / 429 — header and admin gate share ONE auth truth.
           var user = (session && !isLoggingOut() && !_headerAuthCleared) ? session.user : null;
+          try { window.__linhTrace && window.__linhTrace.t("renderAuth", { session_present: !!session, header: user ? "logged-in" : (_headerAuthCleared ? "cleared" : "guest") }); } catch (e) {}
           if (user) {
             // order-20261220-211255: logged in -> hide the header login panel (SIGNED_IN re-renders hide it).
             var lp = document.getElementById("login-panel"); if (lp && AUTH.user) lp.hidden = true;
@@ -4279,13 +4558,19 @@
       var __otpState = { email: "", sentAt: 0, timer: 0 };
       function otpResendCooldownMs() { try { return window.__loginResendCooldownMs || 60000; } catch (e) { return 60000; } }
       function sendOtpCode(sb, email) {           // CODE path: no emailRedirectTo -> Le's {{ .Token }} template
-        return sb.auth.signInWithOtp({ email: email });
+        try { window.__linhTrace && window.__linhTrace.t("otp-send-start", {}); } catch (e) {}
+        var __otpSendP = sb.auth.signInWithOtp({ email: email });
+        try { if (__otpSendP && __otpSendP.then) __otpSendP.then(function (r) { window.__linhTrace && window.__linhTrace.t("otp-send-result", { ok: !(r && r.error) }); }, function () { window.__linhTrace && window.__linhTrace.t("otp-send-result", { ok: false, rejected: true }); }); } catch (e) {}
+        return __otpSendP;
       }
       function sendMagicLink(sb, email, redirect) { // BACKUP path: unchanged magic-link behavior
         return sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: redirect } });
       }
       function verifyOtpCode(sb, email, code) {
-        return sb.auth.verifyOtp({ email: email, token: code, type: "email" });
+        try { window.__linhTrace && window.__linhTrace.t("otp-verify-start", {}); } catch (e) {}
+        var __otpVerifyP = sb.auth.verifyOtp({ email: email, token: code, type: "email" });
+        try { if (__otpVerifyP && __otpVerifyP.then) __otpVerifyP.then(function (r) { window.__linhTrace && window.__linhTrace.t("otp-verify-result", { ok: !(r && r.error) }); }, function () { window.__linhTrace && window.__linhTrace.t("otp-verify-result", { ok: false, rejected: true }); }); } catch (e) {}
+        return __otpVerifyP;
       }
       // order-20261220-203955: renders the OTP code form into zone. Markup is built ONLY from
       // i18n strings (d().*) + static ids/labels — the email/token NEVER reaches innerHTML.
@@ -4418,6 +4703,7 @@
         var sb = sbClient();
         if (!sb) { AUTH.checked = true; return; }
         try { sb.auth.onAuthStateChange(function (event, session) {
+          try { window.__linhTrace && window.__linhTrace.t("auth-event", { event: String(event || "?") }); } catch (e) {}
           // order-20261220-180439: logging-out guard — do NOT resurrect. Keep AUTH logged
           // out, render "Log in", skip applyAuthReturn() and the admin-route render().
           if (isLoggingOut()) {
@@ -4493,6 +4779,7 @@
         if (!sb || !body) return;
         sb.auth.getSession().then(function (r) {
           var session = r && r.data && r.data.session;
+          try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "wireMyTrips", present: !!session }); } catch (e) {}
           var user = session ? session.user : null;
           if (!user) { body.innerHTML = '<p class="dim">' + esc(d().myTripsLogin) + '</p>'; return; }
           Promise.all([
@@ -4567,6 +4854,7 @@
 
       DEFAULT_SETTINGS = JSON.stringify(exportSettings());
       applyChrome();
+      try { window.__linhTrace && window.__linhTrace.t("boot", window.__linhTrace.stats()); } catch (e) {}
       render();
       initAuth();
       // order-20261220-225332: stale-build guard — reload EXACTLY ONCE or show one visible reload action.
