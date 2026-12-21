@@ -2278,7 +2278,8 @@
           return '<option value="' + p[0] + '">' + esc(p[1]) + "</option>";
         }).join("");
         var heroNameText = DICTS[lang].heroKicker || SITE.name || "Linh Photo and Tours";
-        return '<details class="admin-group" open><summary>' +
+        // order-20261220-201101: collapsed by default (was open).
+        return '<details class="admin-group"><summary aria-expanded="false">' +
           esc(al("Kích thước chữ & logo", "Text & logo sizes")) + "</summary>" +
           '<p style="color:var(--dim);max-width:44rem;margin:.6rem 0 0;">' + esc(al(
             "Làm chữ hoặc logo lớn hơn hay nhỏ hơn. 100% là kích thước hiện tại — kéo thanh trượt hoặc nhập phần trăm, xem trước ngay bên dưới, rồi xuất file cài đặt để công bố. Phần Admin không thay đổi kích thước.",
@@ -2383,7 +2384,8 @@
             '<span class="bg-swatch-hex">' + hex + "</span></button>";
         }).join("");
         var previewTour = TOURS && TOURS.length ? TOURS[0] : null;
-        return '<details class="admin-group" open><summary>' +
+        // order-20261220-201101: collapsed by default (was open).
+        return '<details class="admin-group"><summary aria-expanded="false">' +
           esc(al("Màu nền trang web", "Background colours")) + "</summary>" +
           '<p style="color:var(--dim);max-width:44rem;margin:.6rem 0 0;">' + esc(al(
             "Màu nền của toàn bộ trang web — đầu trang, mọi trang và chân trang. Màu đen xanh lá gốc là mặc định cho mọi khách truy cập. Các màu mới bên dưới là lựa chọn lưu sẵn — quản trị có thể chọn một màu khác, hoặc quay lại màu đen xanh lá gốc (mặc định); chữ, thẻ và nút tự đổi màu để luôn dễ đọc, và bạn xem trước ngay bên dưới. Thay đổi áp dụng ngay trong tab này — xuất file cài đặt để công bố cho mọi khách.",
@@ -2590,7 +2592,8 @@
 
           sizeSectionHtml() +
 
-          '<details class="admin-group" open><summary>' + esc(al("Tên trang web, logo & ảnh chính", "Site name, logo & main photos")) + '</summary><div class="admin-grid">' +
+          // order-20261220-201101: collapsed by default (was open).
+          '<details class="admin-group"><summary aria-expanded="false">' + esc(al("Tên trang web, logo & ảnh chính", "Site name, logo & main photos")) + '</summary><div class="admin-grid">' +
             adminText(al("Tên trang web (Linh Photo & Tour)", "Site name (Linh Photo & Tour)"), 'data-site="name"', SITE.name) +
             '<div><label>' + esc(al("Logo", "Logo")) + '</label>' +
               '<div class="upload-row">' +
@@ -2889,6 +2892,17 @@
         if (typeof render === "function") render();
       }
       function wireAdminBackend() {
+        // order-20261220-201101: keep aria-expanded in sync on every admin-group disclosure.
+        if (!window.__adminToggleWired) {
+          window.__adminToggleWired = true;
+          document.addEventListener("toggle", function (e) {
+            var d = e.target;
+            if (d && d.classList && d.classList.contains("admin-group")) {
+              var s = d.querySelector("summary");
+              if (s) s.setAttribute("aria-expanded", d.open ? "true" : "false");
+            }
+          }, true);
+        }
         var host = document.getElementById("admin-backend");
         if (!host) return;
         var sb = sbClient();
