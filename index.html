@@ -2673,46 +2673,143 @@
       // Recover via refreshSession() before admin queries; re-login if unusable.
       // order-20261220-145642: single-flight refresh + expiry check + cooldown. Stops the
       // refresh storm that rate-limits Supabase /auth/v1/token?grant_type=refresh_token (429).
+      // order-20261220-162039: the proactive expiry check (adminTokenNearExpiry) is REMOVED.
+      // A stale magic-link session carries a near-past expires_at, so every guard call fired
+      // refreshSession() (real refresh storm -> 429, "Too many refresh requests"). USE the
+      // present access_token as-is; refresh ONLY on a real 401/PGRST301/42501 query error,
+      // once (single-flight), then retry that query once.
       var _adminRefreshPromise = null;          // one in-flight refreshSession shared by all callers
       var _adminRefreshCooldownUntil = 0;       // epoch ms; no refresh attempted before this time
       var _adminLastRefreshFail = "";           // last refresh failure category ("", "rate-limited-429", ...)
       var ADMIN_REFRESH_COOLDOWN_MS = 20000;    // cooldown after a failed refresh
       var ADMIN_REFRESH_429_COOLDOWN_MS = 60000;// longer cooldown after a 429
-      var ADMIN_REFRESH_MARGIN_MS = 45000;      // refresh when the token expires within this window
+      // order-20261220-162039: cooldown persists across rerenders/reloads (sessionStorage,
+      // this tab) AND across tabs (localStorage). BARE epoch-ms timestamps ONLY — never
+      // store any token/cookie/JWT/session value anywhere.
+      var ADMIN_REFRESH_COOLDOWN_SS_KEY = "linh-admin-refresh-cooldown-until";      // sessionStorage: this tab
+      var ADMIN_REFRESH_COOLDOWN_LS_KEY = "linh-admin-refresh-cooldown-until-xtab"; // localStorage: all tabs
+      var ADMIN_REFRESH_START_LS_KEY = "linh-admin-refresh-started";                // localStorage: a refresh started in ANY tab
+      var ADMIN_REFRESH_XTAB_WINDOW_MS = 15000; // a refresh started in another tab within this window counts as in-flight
 
-      function adminTokenNearExpiry(s) {
-        if (!s || !s.access_token) return true;             // no token -> needs refresh
-        var expMs = s.expires_at ? s.expires_at * 1000 : 0;
-        if (!expMs) return false;                           // unknown expiry -> reuse, avoid storm
-        return (expMs - Date.now()) < ADMIN_REFRESH_MARGIN_MS;
+      // order-20261220-162039: cooldown-until helpers — the module var keeps same-page
+      // single-flight; sessionStorage mirrors the timestamp per tab (survives rerenders and
+      // reloads); localStorage mirrors it across tabs. Read on every check (covers init,
+      // rerenders, reloads and other tabs). Timestamps only — NO token values.
+      function adminCooldownUntil() {
+        var until = _adminRefreshCooldownUntil;
+        try {
+          var ss = Number(window.sessionStorage.getItem(ADMIN_REFRESH_COOLDOWN_SS_KEY)) || 0;
+          if (ss > until) until = ss;
+          var ls = Number(window.localStorage.getItem(ADMIN_REFRESH_COOLDOWN_LS_KEY)) || 0;
+          if (ls > until) until = ls;
+        } catch (e) {}
+        return until;
+      }
+      function adminSetCooldown(until) {
+        _adminRefreshCooldownUntil = until;
+        try { window.sessionStorage.setItem(ADMIN_REFRESH_COOLDOWN_SS_KEY, String(until)); } catch (e) {}
+        try { window.localStorage.setItem(ADMIN_REFRESH_COOLDOWN_LS_KEY, String(until)); } catch (e) {}
+      }
+      function adminMarkRefreshStart() {
+        try { window.localStorage.setItem(ADMIN_REFRESH_START_LS_KEY, String(Date.now())); } catch (e) {}
+      }
+      function adminClearRefreshStart() {
+        try { window.localStorage.removeItem(ADMIN_REFRESH_START_LS_KEY); } catch (e) {}
+      }
+      function adminOtherTabRefreshing() {
+        try {
+          var t = Number(window.localStorage.getItem(ADMIN_REFRESH_START_LS_KEY)) || 0;
+          return t > 0 && (Date.now() - t) < ADMIN_REFRESH_XTAB_WINDOW_MS;
+        } catch (e) { return false; }
+      }
+      // order-20261220-162039: read the persisted cooldown on init (page load) so a reload or
+      // rerender never re-fires a refresh during an active cooldown. Timestamps only — no token.
+      _adminRefreshCooldownUntil = adminCooldownUntil();
+      // order-20261220-162039: diagnostics log ONCE per state change — token-present flip or
+      // refresh-category flip — never on every ensureAdminSession() call. Booleans + sanitized
+      // categories ONLY (never log token/cookie/JWT/magic-link values).
+      var _adminDiagLast = { session_present: null, access_token_present: null, refresh_error: null };
+      function adminDiagLine() {
+        console.warn("[session-guard order-20261220-134601] session_present=" + _adminDiagLast.session_present + " access_token_present=" + _adminDiagLast.access_token_present + " refresh_error=" + _adminDiagLast.refresh_error);
+      }
+      function adminDiag(session_present, access_token_present, refresh_error) {
+        if (session_present === _adminDiagLast.session_present && access_token_present === _adminDiagLast.access_token_present && refresh_error === _adminDiagLast.refresh_error) return;
+        _adminDiagLast.session_present = session_present;
+        _adminDiagLast.access_token_present = access_token_present;
+        _adminDiagLast.refresh_error = refresh_error;
+        adminDiagLine();
+      }
+      function adminDiagRefresh(cat) {
+        if (cat === _adminDiagLast.refresh_error) return;
+        _adminDiagLast.refresh_error = cat;
+        adminDiagLine();
       }
 
       // Share ONE in-flight refresh. Respect cooldown. Detect 429 and back off longer.
+      // order-20261220-162039: cooldown is read from the persisted timestamp (module var +
+      // sessionStorage + localStorage) so rerenders/reloads/other tabs never re-fire a
+      // refresh during cooldown; a refresh started in another tab (start marker) also stops
+      // this tab from firing a second one. Only timestamps are stored — no token values.
       function adminSingleFlightRefresh(sb, onDone) {
-        if (Date.now() < _adminRefreshCooldownUntil) { onDone(null, "cooldown"); return Promise.resolve(null); }
+        if (Date.now() < adminCooldownUntil()) { onDone(null, "cooldown"); return Promise.resolve(null); }
         if (_adminRefreshPromise) return _adminRefreshPromise;   // concurrent callers share this one
+        if (adminOtherTabRefreshing()) { onDone(null, "cooldown"); return Promise.resolve(null); }
+        adminMarkRefreshStart(); // timestamp only — visible to other tabs; NO token value stored
         _adminRefreshPromise = sb.auth.refreshSession().then(function (r2) {
           _adminRefreshPromise = null;
+          adminClearRefreshStart();
           var s2 = r2 && r2.data && r2.data.session;
           if (s2 && s2.access_token) { refreshAuthState(); onDone(s2, "ok"); return s2; }
           // order-20261220-145642: supabase-js RESOLVES with an error object on failure
           // (it does not reject), so detect a rate-limit (429) here too, not only in reject.
           var em = r2 && r2.error ? safeErrText(r2.error) : "no-session-after-refresh";
           var is429 = /429|too many requests|rate.?limit/i.test(em) || !!(r2 && r2.error && r2.error.status === 429);
-          _adminLastRefreshFail = is429 ? "rate-limited-429" : em;
-          _adminRefreshCooldownUntil = Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS);
+          // order-20261220-162039: refresh_token_not_found / "Invalid Refresh Token" is
+          // TERMINAL — only re-login helps (the gate-expired-msg path shows the
+          // request-a-new-link message). Marked terminal so no retry loop forms; the
+          // cooldown still applies so nothing re-fires refreshSession during it.
+          var isTerminal = /refresh_token_not_found|invalid refresh token/i.test(em);
+          _adminLastRefreshFail = is429 ? "rate-limited-429" : (isTerminal ? "refresh-token-dead" : em);
+          adminSetCooldown(Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS));
           onDone(null, _adminLastRefreshFail);
           return null;
         }, function (err) {
           _adminRefreshPromise = null;
+          adminClearRefreshStart();
           var m = safeErrText(err);
           var is429 = /429|too many requests|rate.?limit/i.test(m);
-          _adminLastRefreshFail = is429 ? "rate-limited-429" : m;
-          _adminRefreshCooldownUntil = Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS);
+          var isTerminal = /refresh_token_not_found|invalid refresh token/i.test(m);
+          _adminLastRefreshFail = is429 ? "rate-limited-429" : (isTerminal ? "refresh-token-dead" : m);
+          adminSetCooldown(Date.now() + (is429 ? ADMIN_REFRESH_429_COOLDOWN_MS : ADMIN_REFRESH_COOLDOWN_MS));
           onDone(null, _adminLastRefreshFail);
           return null;
         });
         return _adminRefreshPromise;
+      }
+      // order-20261220-162039: classify a QUERY failure as an auth failure worth exactly ONE
+      // refresh + ONE retry: code 401 / PGRST301 / 42501 (anon-role fallback when the token
+      // is empty/expired), or an expired/invalid-JWT message. Sanitized input only.
+      function adminIsAuthError(err) {
+        if (!err) return false;
+        var code = String((err && err.code) || "");
+        if (code === "401" || code === "PGRST301" || code === "42501") return true;
+        if (Number(err && err.status) === 401) return true;
+        var msg = String((err && (err.message || err.error_description)) || "");
+        return /JWT expired|expired JWT|invalid JWT|JWT invalid|invalid claim|token is expired|expired token|invalid token|token is invalid/i.test(msg);
+      }
+      // order-20261220-162039: run makeQuery() with the PRESENT token — no pre-refresh.
+      // Only on adminIsAuthError(res.error): ONE single-flight refresh (cooldown + cross-tab
+      // aware), then retry makeQuery() exactly once. Never loops, never storms.
+      function adminQueryRetry(sb, makeQuery) {
+        function run() {
+          return Promise.resolve().then(makeQuery).then(null, function (e) { return { error: e, data: null, count: null }; });
+        }
+        return run().then(function (res) {
+          if (!res || !res.error || !adminIsAuthError(res.error)) return res;
+          return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }).then(function () {
+            return run(); // retry exactly once
+          });
+        });
       }
       function ensureAdminSession() {
         var sb = sbClient();
@@ -2720,20 +2817,25 @@
         // order-20261220-134601: sanitized session-readiness diagnostic — capture booleans +
         // sanitized category ONLY (never log token/cookie/JWT/magic-link values); return
         // behavior is unchanged. safeErrText redacts anything token-like.
-        var session_present = false, access_token_present = false, refresh_error = "none";
-        function logDiag() {
-          console.warn("[session-guard order-20261220-134601] session_present=" + session_present + " access_token_present=" + access_token_present + " refresh_error=" + refresh_error);
-        }
+        // order-20261220-162039: the diagnostic now logs only on state changes (adminDiag),
+        // not on every call; the guard USES the present access_token with NO pre-refresh.
         return sb.auth.getSession().then(function (r) {
           var s = r && r.data && r.data.session;
-          session_present = !!s;
-          access_token_present = !!(s && s.access_token);
+          var session_present = !!s;
+          var access_token_present = !!(s && s.access_token);
           // order-20261220-145642: valid token (not near expiry) -> reuse it, NO refresh.
           // Otherwise share ONE in-flight refresh (single-flight + cooldown) so concurrent
           // callers never each fire their own refreshSession() (429 refresh storm).
-          if (s && s.access_token && !adminTokenNearExpiry(s)) return s;
-          return adminSingleFlightRefresh(sb, function (sess, cat) { refresh_error = cat; logDiag(); });
-        }, function (err) { refresh_error = "getSession-rejected: " + safeErrText(err); logDiag(); return null; });
+          // order-20261220-162039: USE the present access_token REGARDLESS of expires_at —
+          // no adminTokenNearExpiry pre-refresh (a stale magic-link session has a near-past
+          // expires_at, which fired refreshSession on every guard call). Even during
+          // cooldown this path returns the usable session — the Dashboard is never blocked.
+          if (s && s.access_token) { adminDiag(session_present, access_token_present, "none"); return s; }
+          // No token at all -> ONE shared single-flight refresh (cooldown-aware + persisted
+          // across rerenders/reloads/tabs). Resolves null during cooldown WITHOUT firing
+          // another refreshSession.
+          return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiag(session_present, access_token_present, cat); });
+        }, function (err) { adminDiag(false, false, "getSession-rejected: " + safeErrText(err)); return null; });
       }
       // order-20261220-134601: guard every admin query so a demoted session never falls back
       // to the anon apikey (42501). Invalid session -> re-login message, no query, NO signOut.
@@ -2841,16 +2943,19 @@
         var balOf = function (b) { return b.total != null ? Number(b.total) - Number(b.deposit_amount || 0) : null; };
         var moneyOf = function (b) { var v = balOf(b); return v != null ? fmtMoney(v) : "—"; };
         var guestOf = function (b) { return b.guest_name || b.guest_email || "—"; };
-        function settle(p) { return p.then(function (r) { return r; }, function (e) { return { error: e, count: 0, data: [] }; }); }
+        // order-20261220-162039: settle() now takes a query MAKER; every stats query runs
+        // through adminQueryRetry — present token first, ONE refresh + ONE retry only on a
+        // real auth error (401/PGRST301/42501/expired-JWT). No pre-refresh, no storm.
+        function settle(mk) { return adminQueryRetry(sb, mk).then(function (r) { return r; }, function (e) { return { error: e, count: 0, data: [] }; }); }
         Promise.all([
-          settle(sb.from("quote_requests").select("*", { count: "exact" }).eq("status", "new").order("created_at", { ascending: false })),
-          settle(sb.from("quote_requests").select("*", { count: "exact" }).eq("status", "proposal_sent")),
-          settle(sb.from("bookings").select("*").order("date", { ascending: true }).limit(300)),
-          settle(sb.from("referrals").select("*").limit(300)),
-          settle(sb.from("refund_requests").select("*").limit(300)),
-          settle(sb.from("profiles").select("id", { count: "exact" })),
-          settle(sb.from("profiles").select("id", { count: "exact" }).eq("past_guest", true)),
-          settle(sb.from("email_log").select("status"))
+          settle(function () { return sb.from("quote_requests").select("*", { count: "exact" }).eq("status", "new").order("created_at", { ascending: false }); }),
+          settle(function () { return sb.from("quote_requests").select("*", { count: "exact" }).eq("status", "proposal_sent"); }),
+          settle(function () { return sb.from("bookings").select("*").order("date", { ascending: true }).limit(300); }),
+          settle(function () { return sb.from("referrals").select("*").limit(300); }),
+          settle(function () { return sb.from("refund_requests").select("*").limit(300); }),
+          settle(function () { return sb.from("profiles").select("id", { count: "exact" }); }),
+          settle(function () { return sb.from("profiles").select("id", { count: "exact" }).eq("past_guest", true); }),
+          settle(function () { return sb.from("email_log").select("status"); })
         ]).then(function (rs) {
           var newQ = rs[0], propQ = rs[1], bk = rs[2], ref = rs[3], rf = rs[4], guests = rs[5], past = rs[6], elog = rs[7];
           if (newQ.error || propQ.error || bk.error || ref.error || rf.error || guests.error) {
@@ -2944,7 +3049,9 @@
         body.innerHTML = '<p class="dim">' + esc(al("Đang tải…", "Loading…")) + "</p>";
         // order-20261220-134601: guard the tab query — invalid session -> re-login message, no query, NO signOut.
         adminSessionOrInvalid(function () { body.innerHTML = '<p class="dim">' + esc(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")) + "</p>"; }).then(function (session) { if (!session) return;
-        sb.from(def[3]).select("*").order("created_at", { ascending: false }).limit(100).then(function (res) {
+        // order-20261220-162039: list query runs with the present token — no pre-refresh;
+        // refresh ONLY on a real auth error (401/PGRST301/42501/expired-JWT), once, retry once.
+        adminQueryRetry(sb, function () { return sb.from(def[3]).select("*").order("created_at", { ascending: false }).limit(100); }).then(function (res) {
           if (res.error) { var se = adminSessionError(res.error.message); body.innerHTML = '<p class="dim">' + esc(se ? se + " — " : al("Không tải được: ", "Could not load: ")) + safeErrText(res.error) + "</p>"; return; }
           var rows = res.data || [];
           if (!rows.length) { body.innerHTML = '<p class="dim">' + esc(al("Trống.", "Empty.")) + "</p>"; return; }
@@ -3018,7 +3125,8 @@
           b.addEventListener("click", function () {
             // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
             adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
-            sb.from("quote_requests").update({ status: b.getAttribute("data-status") }).eq("id", b.getAttribute("data-id")).then(function (res) {
+            // order-20261220-162039: refresh ONLY on a real auth error (401/PGRST301/42501/expired-JWT), once, retry once.
+            adminQueryRetry(sb, function () { return sb.from("quote_requests").update({ status: b.getAttribute("data-status") }).eq("id", b.getAttribute("data-id")); }).then(function (res) {
               msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật trạng thái yêu cầu.", "Quote status updated."));
               if (!res.error) abLoad(sb, "quotes");
             });
@@ -3032,13 +3140,15 @@
             var newStatus = sel ? sel.value : "";
             // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
             adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
-            sb.from("bookings").update({ status: newStatus, updated_at: new Date().toISOString() }).eq("id", id).then(function (res) {
+            // order-20261220-162039: refresh ONLY on a real auth error (401/PGRST301/42501/expired-JWT), once, retry once.
+            adminQueryRetry(sb, function () { return sb.from("bookings").update({ status: newStatus, updated_at: new Date().toISOString() }).eq("id", id); }).then(function (res) {
               if (res.error) { msg(res.error.message || al("Lỗi", "Error")); return; }
               msg(al("Đã cập nhật trạng thái đặt tour.", "Booking status updated."));
               if (newStatus === "completed") {
                 var row = rows.filter(function (r) { return r.id === id; })[0];
                 // order-20261220-134601: guard the guest-referral write too — the session can die between the outer guard and this mutation.
-                if (row && row.guest_id) adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return; sb.from("profiles").update({ past_guest: true, can_refer: true }).eq("id", row.guest_id).then(function () {}); });
+                // order-20261220-162039: same one-shot auth-error retry for this write.
+                if (row && row.guest_id) adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return; adminQueryRetry(sb, function () { return sb.from("profiles").update({ past_guest: true, can_refer: true }).eq("id", row.guest_id); }).then(function () {}); });
               }
               abLoad(sb, "bookings");
             });
@@ -3049,7 +3159,8 @@
           b.addEventListener("click", function () {
             // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
             adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
-            sb.from("profiles").update({ can_refer: b.getAttribute("data-val") === "true" }).eq("id", b.getAttribute("data-id")).then(function (res) {
+            // order-20261220-162039: refresh ONLY on a real auth error (401/PGRST301/42501/expired-JWT), once, retry once.
+            adminQueryRetry(sb, function () { return sb.from("profiles").update({ can_refer: b.getAttribute("data-val") === "true" }).eq("id", b.getAttribute("data-id")); }).then(function (res) {
               msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật quyền giới thiệu.", "Referral permission updated."));
               if (!res.error) abLoad(sb, "guests");
             });
@@ -3063,7 +3174,8 @@
             var table = key === "referrals" ? "referrals" : "refund_requests";
             // order-20261220-134601: guard the mutation — invalid session -> re-login message, no mutation, NO signOut.
             adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
-            sb.from(table).update({ status: status }).eq("id", id).then(function (res) {
+            // order-20261220-162039: refresh ONLY on a real auth error (401/PGRST301/42501/expired-JWT), once, retry once.
+            adminQueryRetry(sb, function () { return sb.from(table).update({ status: status }).eq("id", id); }).then(function (res) {
               msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật.", "Updated."));
               if (!res.error) abLoad(sb, key);
             });
@@ -3114,7 +3226,9 @@
                 pm.textContent = al("Cần quyền quản trị — đăng nhập lại bằng tài khoản admin.", "Admin access required — log in again with an admin account.");
                 return;
               }
-              sb.from("bookings").insert([booking]).select("id").single().then(function (res) {
+              // order-20261220-162039: insert runs with the present token — no pre-refresh;
+              // refresh ONLY on a real auth error (401/PGRST301/42501/expired-JWT), once, retry once.
+              adminQueryRetry(sb, function () { return sb.from("bookings").insert([booking]).select("id").single(); }).then(function (res) {
                 if (res.error) {
                   // order-20261220-104743: surface the RAW sanitized error (code+message) — no signOut,
                   // no kick-out — so the exact cause is visible (RLS/FK/column/permission).
@@ -3124,7 +3238,9 @@
                 }
                 var bid = res.data && res.data.id;
                 pm.textContent = al("Đã tạo đặt tour. Đang gửi email báo giá…", "Booking created. Sending proposal email…");
-                sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id).then(function (r2) {
+                // order-20261220-162039: status update runs with the present token; refresh ONLY
+                // on a real auth error (401/PGRST301/42501/expired-JWT), once, retry once.
+                adminQueryRetry(sb, function () { return sb.from("quote_requests").update({ status: "proposal_sent", linked_booking_id: bid }).eq("id", row.id); }).then(function (r2) {
                   if (r2.error) { pm.textContent = al("Đã tạo đặt tour nhưng chưa cập nhật yêu cầu: ", "Booking created but quote not updated: ") + safeErrText(r2.error); return; }
                   invokeLinhEmail(sb, { event: "proposal_sent", booking_id: bid, quote_request_id: row.id }).then(function (er) {
                     var st = er && er.status;
