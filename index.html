@@ -2578,6 +2578,10 @@
           '<div class="admin-note"><p style="margin:0;">' + esc(al(
             "Mọi tiêu đề, nội dung, màu nền, kích thước chữ & logo, logo, ảnh, liên kết Facebook và cảm nhận khách hàng đều sửa được tại đây — không có gì cố định. Mọi ô ảnh đều có nút vàng “Tải ảnh của bạn lên” (JPEG, PNG hoặc WebP, tối đa 10 MB). Đây là bản tĩnh công khai: thay đổi áp dụng ngay trong tab này để xem trước; bấm “Xuất file cài đặt” để lưu file (kèm logo/ảnh đã tải lên) và gửi file đó để công bố cho mọi khách truy cập. “Nhập file cài đặt” nạp lại một file đã xuất.",
             "Every header, text, background colour, text & logo size, logo, photo, Facebook link and testimonial is edited here — nothing is fixed. Every photo field has a gold “Upload your own photo” button (JPEG, PNG or WebP, up to 10 MB). This is the static public copy: changes apply live in this tab for preview; use “Export settings” to save one file (uploaded logo/photos included) and send that file to publish for all visitors. “Import settings” loads an exported file back in.")) + "</p></div>" +
+          // order-20261220-225332: hide ALL admin content (export/import/copy/reset, nav
+          // buttons, #admin-backend, every page-content section) until session + admin role
+          // proven; abBuild() reveals #admin-body as its FIRST statement.
+          '<div id="admin-body" hidden>' +
           '<div class="admin-actions">' +
             '<button type="button" class="btn btn-gold" data-action="export">' + esc(al("Xuất file cài đặt", "Export settings")) + "</button>" +
             '<button type="button" class="btn btn-outline" data-action="import">' + esc(al("Nhập file cài đặt", "Import settings")) + "</button>" +
@@ -2644,6 +2648,7 @@
             contentHtml + "</details>" +
 
           '<details class="admin-group"><summary>' + esc(al("Tour & ảnh minh họa", "Tours & example pictures")) + "</summary>" + toursHtml + "</details>" +
+          '</div>' + // order-20261220-225332: close #admin-body (hidden until abBuild proves session+role)
         "</div>";
       }
 // ===== Admin backend (Part F): Supabase-backed tabs, admin-only (RLS is_admin()). =====
@@ -2764,24 +2769,62 @@
       // order-20261220-162039: read the persisted cooldown on init (page load) so a reload or
       // rerender never re-fires a refresh during an active cooldown. Timestamps only — no token.
       _adminRefreshCooldownUntil = adminCooldownUntil();
+      // order-20261220-225332: build marker for sanitized diagnostics + stale-build guard.
+      var APP_BUILD = "225332";
+      var _headerAuthCleared = false;  // suppress logged-in header on dead session / 429
+      var _gateSessionExpired = false; // gate shows session-expired notice
       // order-20261220-162039: diagnostics log ONCE per state change — token-present flip or
       // refresh-category flip — never on every ensureAdminSession() call. Booleans + sanitized
       // categories ONLY (never log token/cookie/JWT/magic-link values).
-      var _adminDiagLast = { session_present: null, access_token_present: null, refresh_error: null };
+      // order-20261220-225332: build tracked with sanitized diag state (booleans/categories/build only).
+      var _adminDiagLast = { session_present: null, access_token_present: null, refresh_error: null, build: null };
       function adminDiagLine() {
-        console.warn("[session-guard order-20261220-134601] session_present=" + _adminDiagLast.session_present + " access_token_present=" + _adminDiagLast.access_token_present + " refresh_error=" + _adminDiagLast.refresh_error);
+        // order-20261220-225332: build= + APP_BUILD appended — sanitized: booleans/categories/build ONLY.
+        console.warn("[session-guard order-20261220-134601] session_present=" + _adminDiagLast.session_present + " access_token_present=" + _adminDiagLast.access_token_present + " refresh_error=" + _adminDiagLast.refresh_error + " build=" + APP_BUILD);
       }
       function adminDiag(session_present, access_token_present, refresh_error) {
         if (session_present === _adminDiagLast.session_present && access_token_present === _adminDiagLast.access_token_present && refresh_error === _adminDiagLast.refresh_error) return;
         _adminDiagLast.session_present = session_present;
         _adminDiagLast.access_token_present = access_token_present;
         _adminDiagLast.refresh_error = refresh_error;
+        _adminDiagLast.build = APP_BUILD; // order-20261220-225332: record the loaded build.
         adminDiagLine();
       }
       function adminDiagRefresh(cat) {
         if (cat === _adminDiagLast.refresh_error) return;
         _adminDiagLast.refresh_error = cat;
         adminDiagLine();
+      }
+
+      // order-20261220-225332: a long-lived tab may run old JS after a deploy. Compare the loaded
+      // build against live version.json; reload EXACTLY ONCE with a sessionStorage loop guard,
+      // otherwise show ONE clear reload action. Never a reload loop. Fetch error / missing file
+      // -> do nothing.
+      function checkStaleBuild() {
+        try {
+          fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
+            if (!r || !r.ok) return;
+            return r.json().then(function (v) {
+              if (!v || v.build === APP_BUILD) return; // in sync
+              var guard = false;
+              try { guard = !!sessionStorage.getItem("linh-build-reload-guard"); } catch (e) {}
+              if (guard) { showStaleBuildAction(); return; } // already reloaded once -> visible action only
+              try { sessionStorage.setItem("linh-build-reload-guard", "1"); } catch (e) {}
+              location.reload(); // exactly one reload
+            });
+          }, function () {});
+        } catch (e) {}
+      }
+      function showStaleBuildAction() {
+        // order-20261220-225332: one visible reload action; never auto-reload again.
+        if (document.getElementById("stale-build-reload")) return;
+        var b = document.createElement("button");
+        b.type = "button"; b.id = "stale-build-reload"; b.className = "btn btn-gold tx-sm";
+        b.style.cssText = "position:fixed;bottom:1rem;right:1rem;z-index:999;";
+        b.textContent = al("Phiên bản cũ — tải lại trang", "Old build — reload page");
+        b.addEventListener("click", function () { location.reload(); });
+        var host = document.getElementById("admin-backend");
+        if (host) host.insertBefore(b, host.firstChild); else document.body.appendChild(b);
       }
 
       // Share ONE in-flight refresh. Respect cooldown. Detect 429 and back off longer.
@@ -2858,7 +2901,9 @@
           if (!res || !res.error || !adminIsAuthError(res.error)) return res;
           // order-20261220-203440: this refresh fires after a 401 on a query made WITH a
           // present token -> bypassCooldown (single-flight + cross-tab checks still apply).
-          return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }, { bypassCooldown: true }).then(function () {
+          // order-20261220-225332: DROP bypassCooldown on the 401-query retry — a 429-cooled
+          // session must not refresh again; max one attempt per 60s across tabs. Single-flight kept.
+          return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }).then(function () {
             return run(); // retry exactly once
           });
         });
@@ -2906,7 +2951,9 @@
               adminDiag(session_present, access_token_present, "no-refresh-token");
               return Promise.resolve(null);
             }
-            return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }, { bypassCooldown: true });
+            // order-20261220-225332: DROP bypassCooldown on the expired-token path — cooldown
+            // honored; max one refresh attempt per 60s across tabs. Single-flight kept.
+            return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); });
           }
           // order-20261220-213315: fresh-OTP grace — within 10s of a successful OTP verify a null
           // getSession is a save/read race, not a dead session: re-read storage up to 3 times
@@ -3000,12 +3047,18 @@
             // admin retry shortly (order-20261220-104743 permits kickout only when the
             // session is truly absent).
             if (_adminLastRefreshFail === "rate-limited-429") {
-              host.innerHTML = '<p class="dim">' + esc(al("Quá nhiều yêu cầu làm mới phiên — đợi một chút rồi thử lại.", "Too many refresh requests — wait a moment and try again.")) + "</p>";
+              // order-20261220-225332: dead-end fix — clear the stale logged-in header and show
+              // the code-login gate with the expired notice; stay on #/admin. The persisted 60s
+              // cooldown still stops refresh attempts; OTP login works during cooldown (gate
+              // send/verify do not touch it; SIGNED_IN clears it — existing, not duplicated).
+              clearAuthDeadEnd(true);
               return;
             }
             // Session truly absent or refresh failed -> sign out to the login gate (order-20261220-104743).
-            kickoutToLogin();
-            host.innerHTML = '<p class="dim">' + esc(al("Đăng nhập bằng tài khoản admin để quản lý đặt tour, yêu cầu và giới thiệu.", "Log in with an admin account to manage bookings, requests and referrals.")) + "</p>";
+            // order-20261220-225332: the kickout behavior on THIS path is replaced by the gate:
+            // clear the stale header + stored session, show code login with the expired notice,
+            // stay on #/admin. kickoutToLogin itself is left defined/unchanged.
+            clearAuthDeadEnd(true);
             return;
           }
           sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle().then(function (pr) {
@@ -3024,6 +3077,8 @@
       // abBuild) does not reset the view back to Dashboard.
       var AB_ACTIVE_TAB = "dashboard";
       function abBuild(host, sb) {
+        // order-20261220-225332: reveal admin body only after session + admin role proven.
+        var __ab = document.getElementById("admin-body"); if (__ab) __ab.removeAttribute("hidden");
         var tabs = '<div class="admin-actions" style="margin:.4rem 0;" id="ab-tabs">' +
           AB_TABS.map(function (t) {
             return '<button type="button" class="btn btn-outline btn-small" data-abtab="' + t[0] + '"' + (t[0] === AB_ACTIVE_TAB ? ' aria-pressed="true"' : "") + ">" + esc(al(t[1], t[2])) + "</button>";
@@ -4033,6 +4088,17 @@
           for (var j = 0; j < keys.length; j++) store.removeItem(keys[j]);
         } catch (e) {}
       }
+      // order-20261220-225332: one place clears the stale header and shows the code-login gate
+      // when the session is dead or refresh is rate-limited. Clears the dead local auth session
+      // safely; stays on #/admin; no refresh loop; no proposal/email side effects.
+      function clearAuthDeadEnd(expired) {
+        _headerAuthCleared = true;
+        _gateSessionExpired = !!expired;
+        AUTH.user = null; AUTH.role = null;
+        try { clearStoredAuthSession(); } catch (e) {}
+        renderAuth(); // header -> Log in button (never a stale logged-in header)
+        render();     // route re-render -> admin gate with code login
+      }
       function isAdminRoute() { return (location.hash || "").indexOf("#/admin") === 0; }
       function refreshAuthState() {
         var sb = sbClient();
@@ -4086,7 +4152,12 @@
           var errHtml = GATE_SHOW_ERR
             ? '<p class="dim" style="margin:0 0 .5rem;">' + esc(al("Không đăng nhập được — liên kết có thể đã hết hạn hoặc không hợp lệ. Hãy yêu cầu liên kết mới bên dưới.", "Couldn't sign in — the link may have expired or is invalid. Please request a new link below.")) + "</p>"
             : "";
-          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' + errHtml +
+          // order-20261220-225332: session-expired notice above the login prompt (dead session
+          // / 429 -> re-login with the code). GATE_SHOW_ERR errHtml kept as-is.
+          var expiredNote = _gateSessionExpired
+            ? '<p class="dim" style="margin:0 0 .5rem;">' + esc(al("Phiên đã hết hạn — vui lòng đăng nhập lại bằng mã.", "Session expired — please log in again with the code.")) + "</p>"
+            : "";
+          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' + errHtml + expiredNote +
             '<p class="dim">' + esc(al("Vui lòng đăng nhập bằng tài khoản quản trị để truy cập trang này.", "Please log in with an admin account to access this page.")) + "</p>" +
             '<div class="upload-row" style="margin-top:.8rem;">' +
             '<input class="inp tx-sm" id="gate-email" type="email" style="width:220px;" placeholder="' + esc(d().emailPlaceholder) + '">' +
@@ -4155,7 +4226,9 @@
           var session = r && r.data && r.data.session;
           // order-20261220-180439: while the logging-out guard is set, never render the
           // logged-in header — a stale storage session must not resurrect it.
-          var user = (session && !isLoggingOut()) ? session.user : null;
+          // order-20261220-225332: _headerAuthCleared suppresses the logged-in header on a
+          // dead session / 429 — header and admin gate share ONE auth truth.
+          var user = (session && !isLoggingOut() && !_headerAuthCleared) ? session.user : null;
           if (user) {
             // order-20261220-211255: logged in -> hide the header login panel (SIGNED_IN re-renders hide it).
             var lp = document.getElementById("login-panel"); if (lp && AUTH.user) lp.hidden = true;
@@ -4251,6 +4324,9 @@
           if (!sb) { setMsg(d().saveOffline); return; }
           verifyOtpCode(sb, email, code).then(function (res) {
             if (res.error) { setMsg(d().wrongCode); return; } // sanitized — never log/print token values
+            // order-20261220-225332: OTP verify success resets dead-end header/gate state before
+            // the SIGNED_IN landing; cooldown clears ONLY on SIGNED_IN (existing — not duplicated).
+            _headerAuthCleared = false; _gateSessionExpired = false;
             // order-20261220-213315: fresh-OTP grace window — the session guard must NOT fire a refresh
             // against a just-verified login (null getSession here is a read race; refreshing can only
             // 429/400/401 and set the cooldown wait message while the header shows logged in).
@@ -4355,6 +4431,8 @@
             if (event === "SIGNED_IN") {
               adminClearCooldown();
               _adminLastRefreshFail = "";
+              // order-20261220-225332: fresh SIGNED_IN resets dead-end header/gate state.
+              _headerAuthCleared = false; _gateSessionExpired = false;
             }
             // order-20261220-200444: an admin email login lands on the Admin page. SIGNED_IN
             // only — never TOKEN_REFRESHED or INITIAL_SESSION replay storms. applyAuthReturn()
@@ -4476,6 +4554,8 @@
       applyChrome();
       render();
       initAuth();
+      // order-20261220-225332: stale-build guard — reload EXACTLY ONCE or show one visible reload action.
+      checkStaleBuild();
     </script>
   </body>
 </html>
