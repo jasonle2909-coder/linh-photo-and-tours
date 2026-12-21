@@ -2767,6 +2767,7 @@
         var sb = sbClient();
         if (sb) sb.auth.signOut();
         AUTH.user = null; AUTH.role = null; AUTH.checked = true;
+        GATE_SHOW_ERR = true; // gate-expired-msg
         if (typeof render === "function") render();
       }
       function wireAdminBackend() {
