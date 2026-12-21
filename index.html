@@ -2830,7 +2830,23 @@
           // no adminTokenNearExpiry pre-refresh (a stale magic-link session has a near-past
           // expires_at, which fired refreshSession on every guard call). Even during
           // cooldown this path returns the usable session — the Dashboard is never blocked.
-          if (s && s.access_token) { adminDiag(session_present, access_token_present, "none"); return s; }
+          // order-20261220-200444: one-shot stale-token recovery layered on 162039. Usable
+          // token (expires_at missing OR expiry > now + 30s) -> return UNCHANGED: no refresh,
+          // no wait (the smooth path). Expired/near-expiry -> exactly ONE
+          // adminSingleFlightRefresh (cooldown-aware, single-flight, shared), then return the
+          // refreshed session (or null -> existing invalid-session message, NO signOut).
+          // autoRefreshToken is OFF (200444, sbClient), so this fires only on real expiry —
+          // never a pre-refresh on every guard call (no 162039 storm).
+          if (s && s.access_token) {
+            var expMs = Number(s.expires_at) || 0;
+            // supabase-js sessions carry epoch SECONDS; ms-scale stamps (> 1e12) pass through.
+            if (expMs > 0 && expMs < 1e12) expMs *= 1000;
+            if (!s.expires_at || expMs > Date.now() + 30000) {
+              adminDiag(session_present, access_token_present, "none");
+              return s;
+            }
+            return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); });
+          }
           // No token at all -> ONE shared single-flight refresh (cooldown-aware + persisted
           // across rerenders/reloads/tabs). Resolves null during cooldown WITHOUT firing
           // another refreshSession.
@@ -3786,7 +3802,21 @@
       function sbClient() {
         if (window.LinhSupabase && typeof window.LinhSupabase.createClient === "function") {
           if (!window.__linhSb) {
-            try { window.__linhSb = window.LinhSupabase.createClient(); }
+            try {
+              // order-20261220-200444: single refresh owner — the app's reactive single-flight
+              // refresh (162039) is the ONLY refresher; supabase-js autoRefreshToken races it
+              // on rotation (refresh_token_not_found -> invalid session while header logged in).
+              // persistSession/detectSessionInUrl stay default — the magic-link flow keeps working.
+              if (window.supabase && typeof window.supabase.createClient === "function") {
+                window.__linhSb = window.supabase.createClient(
+                  window.LinhSupabase.SUPABASE_URL,
+                  window.LinhSupabase.SUPABASE_PUBLISHABLE_KEY,
+                  { auth: { autoRefreshToken: false } }
+                );
+              } else {
+                window.__linhSb = window.LinhSupabase.createClient();
+              }
+            }
             catch (e) { return null; }
           }
           return window.__linhSb;
@@ -4086,6 +4116,17 @@
             AUTH.checked = true;
             renderAuth();
             applyAuthReturn();
+            // order-20261220-200444: an admin email login lands on the Admin page. SIGNED_IN
+            // only — never TOKEN_REFRESHED or INITIAL_SESSION replay storms. applyAuthReturn()
+            // above owns the ?next=admin magic-link return; the pending-return check keeps the
+            // two flows from duplicating/conflicting. Guest logins stay where they are; the
+            // 180439 logging-out guard above stays intact (nothing fires on logout).
+            var nextAdmin = "";
+            try { nextAdmin = new URLSearchParams(location.search || "").get("next") || ""; } catch (e) {}
+            if (event === "SIGNED_IN" && AUTH.role === "admin" && !isAdminRoute() && nextAdmin !== "admin") {
+              location.hash = "#/admin";
+              render(); // admin gate -> viewAdmin + wireAdminBackend load the Admin backend
+            }
             if (isAdminRoute()) render();
           });
         }); } catch (e) {}
