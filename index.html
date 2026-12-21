@@ -2690,6 +2690,27 @@
       var _adminRefreshCooldownUntil = 0;       // epoch ms; no refresh attempted before this time
       var _adminLastRefreshFail = "";           // last refresh failure category ("", "rate-limited-429", ...)
       var _adminFreshOtpUntil = 0;           // order-20261220-213315: epoch-ms grace window after fresh OTP verify success
+      // order-20261220-220309: storage key supabase-js derives for this project
+      // (sb-<projectref>-auth-token) + READ-ONLY shape check: is there a stored session
+      // with a usable refresh_token? Never log/persist token values — booleans only.
+      function adminStorageKey() {
+        try {
+          var url = (window.LinhSupabase && window.LinhSupabase.SUPABASE_URL) ||
+            (typeof SUPABASE_URL !== "undefined" ? SUPABASE_URL : "");
+          if (!url) return "";
+          return "sb-" + new URL(url).hostname.split(".")[0] + "-auth-token";
+        } catch (e) { return ""; }
+      }
+      function adminHasRefreshToken() {
+        try {
+          var key = adminStorageKey();
+          if (!key) return false;
+          var raw = localStorage.getItem(key);
+          if (!raw) return false;
+          var s = JSON.parse(raw);
+          return !!(s && typeof s.refresh_token === "string" && s.refresh_token);
+        } catch (e) { return false; }
+      }
       var ADMIN_REFRESH_COOLDOWN_MS = 20000;    // cooldown after a failed refresh
       var ADMIN_REFRESH_429_COOLDOWN_MS = 60000;// longer cooldown after a 429
       // order-20261220-162039: cooldown persists across rerenders/reloads (sessionStorage,
@@ -2878,6 +2899,13 @@
             }
             // order-20261220-203440: a session WITH an access_token is a real recovery need ->
             // bypassCooldown (single-flight + cross-tab checks still apply).
+            // order-20261220-220309: no refresh when there is no refresh token — a refresh
+            // would throw locally or re-hit a rate-limited endpoint (429/400/401) and set the
+            // cooldown wait message. Resolve null WITHOUT the marker (normal re-login msg).
+            if (!adminHasRefreshToken()) {
+              adminDiag(session_present, access_token_present, "no-refresh-token");
+              return Promise.resolve(null);
+            }
             return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiagRefresh(cat); }, { bypassCooldown: true });
           }
           // order-20261220-213315: fresh-OTP grace — within 10s of a successful OTP verify a null
@@ -2904,6 +2932,13 @@
           // No token at all -> ONE shared single-flight refresh (cooldown-aware + persisted
           // across rerenders/reloads/tabs). Resolves null during cooldown WITHOUT firing
           // another refreshSession.
+          // order-20261220-220309: no session AND no stored refresh token -> a refresh can
+          // only fail (local throw / rate-limited 429). Resolve null WITHOUT firing it and
+          // WITHOUT the 429 marker (normal re-login message, no cooldown wait).
+          if (!adminHasRefreshToken()) {
+            adminDiag(false, false, "no-refresh-token");
+            return Promise.resolve(null);
+          }
           return adminSingleFlightRefresh(sb, function (sess, cat) { adminDiag(session_present, access_token_present, cat); });
         }, function (err) { adminDiag(false, false, "getSession-rejected: " + safeErrText(err)); return null; });
       }
@@ -4220,6 +4255,20 @@
             // against a just-verified login (null getSession here is a read race; refreshing can only
             // 429/400/401 and set the cooldown wait message while the header shows logged in).
             _adminFreshOtpUntil = Date.now() + 10000;
+            // order-20261220-220309: prove persistence — verifyOtp must have written the session
+            // to the storage key (shape: access_token+refresh_token+expires_at). If the stored
+            // shape is missing/invalid while verify returned a usable session, force-persist via
+            // setSession (best-effort, non-blocking; never log token values).
+            try {
+              var __sess220309 = res.data && res.data.session;
+              var __stored220309 = null;
+              try { __stored220309 = JSON.parse(localStorage.getItem(adminStorageKey()) || "null"); } catch (e) { __stored220309 = null; }
+              var __shapeOk = !!(__stored220309 && __stored220309.access_token && __stored220309.refresh_token && __stored220309.expires_at);
+              if (!__shapeOk && __sess220309 && __sess220309.access_token && __sess220309.refresh_token) {
+                var __p220309 = sb.auth.setSession(__sess220309);
+                if (__p220309 && __p220309.catch) __p220309.catch(function () {});
+              }
+            } catch (e) {}
             setMsg(d().codeSent); // success: let the SIGNED_IN event do landing — do NOT redirect here
           }, function (e) { setMsg(d().wrongCode); });
         });
