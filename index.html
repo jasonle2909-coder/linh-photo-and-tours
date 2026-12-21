@@ -3290,9 +3290,23 @@
         var sb = sbClient();
         if (sb) sb.auth.signOut();
         AUTH.user = null; AUTH.role = null; AUTH.checked = true;
+        adminEpochReset(); // 130528: logout invalidates the rendered epoch
         GATE_SHOW_ERR = true; // gate-expired-msg
         if (typeof render === "function") render();
       }
+      // order-20261221-130528: auth-epoch dedupe. Le trace (147 ev / 128s): duplicate
+      // SIGNED_IN for the SAME session each fired render() -> dashboard reset to empty ->
+      // wireAdminBackend -> full reload (4 enters / 39 REST GETs). Key = user.id + expires_at;
+      // a repeat event for an already-rendered epoch is skipped (no render, no reload).
+      var _adminAuthEpoch = "";        // signature of the session the admin UI is rendered for
+      var _adminEpochPending = false;  // render() fired for this epoch, wire not finished
+      var _adminEpochRendered = false; // admin zone wired for this epoch
+      function adminAuthEpochSig(session) {
+        if (!session) return "none";
+        var u = session.user || {};
+        return String(u.id || "?") + ":" + String(session.expires_at || "?");
+      }
+      function adminEpochReset() { _adminAuthEpoch = ""; _adminEpochPending = false; _adminEpochRendered = false; }
       function wireAdminBackend() {
         try { window.__linhTrace && window.__linhTrace.t("wireAdminBackend-enter", {}); } catch (e) {}
         try { window.__linhTrace && window.__linhTrace.t("admin-dom-state", { where: "wireAdminBackend", dom: window.__linhTrace.domState() }); } catch (e) {}
@@ -3321,6 +3335,7 @@
             // event / retry re-runs ensureAdminSession.
             if (_adminFreshOtpUntil > Date.now()) {
               adminDiag(false, false, "fresh-otp-kickout-guard");
+              adminEpochReset(); // 130528: grace window must NOT latch the epoch (re-render allowed)
               return;
             }
             // order-20261220-145642: last refresh failure was rate-limited (429) -> show a
@@ -3344,11 +3359,14 @@
           }
           sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle().then(function (pr) {
             if (!pr.data || pr.data.role !== "admin") {
+              _adminEpochPending = false; _adminEpochRendered = true; // 130528: terminal state for this epoch
               host.innerHTML = '<p class="dim">' + esc(al("Truy cập bị từ chối — chỉ quản trị viên mới quản lý đặt tour.", "Access denied — only admins manage bookings.")) + "</p>";
               return;
             }
+            _adminEpochPending = false; _adminEpochRendered = true; // 130528: dashboard wired for this epoch
             abBuild(host, sb);
           }, function () {
+            _adminEpochPending = false; _adminEpochRendered = true; // 130528: terminal state for this epoch
             host.innerHTML = '<p class="dim">' + esc(al("Không tải được hồ sơ.", "Could not load the profile.")) + "</p>";
           });
         });
@@ -4379,6 +4397,7 @@
         _headerAuthCleared = true;
         _gateSessionExpired = !!expired;
         AUTH.user = null; AUTH.role = null;
+        adminEpochReset(); // 130528: dead-end clear invalidates the rendered epoch
         try { clearStoredAuthSession(); } catch (e) {}
         renderAuth(); // header -> Log in button (never a stale logged-in header)
         render();     // route re-render -> admin gate with code login
@@ -4391,6 +4410,9 @@
           var session = r && r.data && r.data.session;
           try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "refreshAuthState", present: !!session }); } catch (e) {}
           AUTH.user = session ? session.user : null;
+          // order-20261221-130528: role cache — a repeat event for the already-rendered
+          // session signature must not re-query profiles (bounded fetches on duplicates).
+          if (session && adminAuthEpochSig(session) === _adminAuthEpoch && AUTH.role) return;
           AUTH.role = null;
           if (!AUTH.user) return;
           return sb.from("profiles").select("role").eq("id", AUTH.user.id).maybeSingle().then(function (pr) {
@@ -4535,6 +4557,7 @@
               // full logout clear: AUTH, Admin backend DOM/data, storage session, homepage.
               var clear = function () {
                 AUTH.user = null; AUTH.role = null;
+                adminEpochReset(); // 130528: logout invalidates the rendered epoch
                 try { var ab = document.getElementById("admin-backend"); if (ab) ab.innerHTML = ""; } catch (e) {}
                 try { AB_ACTIVE_TAB = "dashboard"; } catch (e) {} // reset admin data/tab state
                 clearStoredAuthSession(); // ensure the storage session is cleared
@@ -4713,6 +4736,7 @@
               setLoggingOut(false);
             } else {
               AUTH.user = null; AUTH.role = null;
+              adminEpochReset(); // 130528: logout invalidates the rendered epoch
               renderAuth(); // guard is set -> "Log in"
               // order-20261220-180439: clear the guard once the homepage has settled.
               var h = location.hash || "#/";
@@ -4743,6 +4767,7 @@
             var nextAdmin = "";
             try { nextAdmin = new URLSearchParams(location.search || "").get("next") || ""; } catch (e) {}
             if (event === "SIGNED_IN" && AUTH.role === "admin" && !isAdminRoute() && nextAdmin !== "admin") {
+              _adminAuthEpoch = adminAuthEpochSig(session); _adminEpochPending = true; _adminEpochRendered = false; // 130528
               location.hash = "#/admin";
               render(); // admin gate -> viewAdmin + wireAdminBackend load the Admin backend
             }
@@ -4752,13 +4777,24 @@
               var h0 = location.hash || "#/";
               if (h0 !== "#/my-trips") { location.hash = "#/my-trips"; render(); }
             }
-            if (isAdminRoute()) render();
+            if (isAdminRoute()) {
+              // order-20261221-130528: duplicate auth events for the already-rendered session
+              // must NOT re-render/reload (trace loop). Only a real epoch change renders.
+              var sig = adminAuthEpochSig(session);
+              if (sig === _adminAuthEpoch && (_adminEpochPending || _adminEpochRendered)) {
+                try { window.__linhTrace && window.__linhTrace.t("auth-deduped", { event: String(event || "?") }); } catch (e) {}
+                return;
+              }
+              _adminAuthEpoch = sig; _adminEpochPending = true; _adminEpochRendered = false;
+              render();
+            }
           });
         }); } catch (e) {}
         refreshAuthState().then(function () {
           AUTH.checked = true;
           renderAuth();
-          if (isAdminRoute()) render();
+          // 130528: skip redundant boot render when an auth event already rendered this epoch.
+          if (isAdminRoute() && !(_adminEpochPending || _adminEpochRendered)) render();
         });
       }
 
