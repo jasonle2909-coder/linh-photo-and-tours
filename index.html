@@ -3033,7 +3033,8 @@
       // rerender never re-fires a refresh during an active cooldown. Timestamps only — no token.
       _adminRefreshCooldownUntil = adminCooldownUntil();
       // order-20261220-225332: build marker for sanitized diagnostics + stale-build guard.
-      var APP_BUILD = "20261221-210652";
+      // order-20261221-205127: build bumped for guest-confirm-booking release.
+      var APP_BUILD = "20261221-211952";
       var _headerAuthCleared = false;  // suppress logged-in header on dead session / 429
       var _gateSessionExpired = false; // gate shows session-expired notice
       // order-20261221-191058: clock-skew terminal state. A just-verified OTP session that
@@ -3761,7 +3762,8 @@
           var depct = Number(document.getElementById("ab-depct").value) || 0;
           var baldate = document.getElementById("ab-baldate").value || null;
           var depamt = Math.round(total * depct) / 100;
-          var booking = { tour_slug: row.tour_slug || null, date: row.preferred_date || null, guests: row.guests || null, total: total, deposit_percent: depct, deposit_amount: depamt, balance_due_date: baldate, status: "confirmed", quote_request_id: row.id };
+          // order-20261221-205127: proposal starts pending — the guest confirms in My Trips (confirm_my_booking RPC).
+          var booking = { tour_slug: row.tour_slug || null, date: row.preferred_date || null, guests: row.guests || null, total: total, deposit_percent: depct, deposit_amount: depamt, balance_due_date: baldate, status: "pending", quote_request_id: row.id };
           // order-20261221-192043: keep guest_name/guest_email on the booking even when it is
           // linked to created_by, so email-based claim/visibility works in both cases.
           booking.guest_name = row.name || null;
@@ -4322,7 +4324,12 @@
         myTripsEmpty: "Chưa có chuyến hoặc yêu cầu nào.", mtBookings: "Chuyến đã đặt", mtQuotes: "Yêu cầu báo giá",
         mtDate: "Ngày", mtGuests: "Số khách", mtDeposit: "Đặt cọc", mtBalance: "Còn lại", mtLoading: "Đang tải…", mtTotal: "Tổng tiền", mtNextStep: "Bước tiếp theo: xem lại yêu cầu báo giá của bạn và trả lời email báo giá — Linh sẽ hướng dẫn đặt cọc và thanh toán.",
         stNew: "Mới", stProposal: "Đã gửi báo giá", stClosed: "Đã đóng",
-        bkPending: "Chờ xác nhận", bkConfirmed: "Đã xác nhận", bkPaid: "Đã thanh toán", bkCancelled: "Đã hủy", bkCompleted: "Hoàn tất",
+        bkPending: "Chờ khách xác nhận", bkConfirmed: "Đã xác nhận", bkPaid: "Đã thanh toán", bkCancelled: "Đã hủy", bkCompleted: "Hoàn tất", // order-20261221-205127: bkPending wording + confirm keys below
+        mtConfirmBtn: "Xác nhận đặt tour", mtConfirming: "Đang xác nhận…", mtConfirmedMsg: "Đã xác nhận đặt tour.",
+        mtConfirmEmailNote: "Thông báo tới Linh chưa gửi được — Linh có thể gửi lại từ Admin.",
+        mtPendingNext: "Bước tiếp theo: bấm \"Xác nhận đặt tour\" bên dưới nếu bạn đồng ý với báo giá.",
+        mtConfirmNotReady: "Chức năng xác nhận chưa sẵn sàng — vui lòng thử lại sau hoặc báo Linh.",
+        mtConfirmForbidden: "Bạn không có quyền xác nhận đơn này.",
         refTitle: "Giới thiệu bạn bè", refEligible: "Bạn có thể giới thiệu một người bạn.",
         refNotEligible: "Giới thiệu dành cho khách đã đi hoặc được mời.", refName: "Tên người được giới thiệu",
         refEmail: "Email người được giới thiệu", refSubmit: "Giới thiệu", refPending: "Bạn đã có một giới thiệu đang chờ.",
@@ -4343,7 +4350,12 @@
         myTripsEmpty: "No trips or requests yet.", mtBookings: "Bookings", mtQuotes: "Quote requests",
         mtDate: "Date", mtGuests: "Guests", mtDeposit: "Deposit", mtBalance: "Balance", mtLoading: "Loading…", mtTotal: "Total", mtNextStep: "Next step: review your quote request and reply to the proposal email — Linh will guide you on deposit and balance payment.",
         stNew: "New", stProposal: "Proposal sent", stClosed: "Closed",
-        bkPending: "Pending", bkConfirmed: "Confirmed", bkPaid: "Paid", bkCancelled: "Cancelled", bkCompleted: "Completed",
+        bkPending: "Awaiting your confirmation", bkConfirmed: "Confirmed", bkPaid: "Paid", bkCancelled: "Cancelled", bkCompleted: "Completed", // order-20261221-205127: bkPending wording + confirm keys below
+        mtConfirmBtn: "Confirm booking", mtConfirming: "Confirming…", mtConfirmedMsg: "Booking confirmed.",
+        mtConfirmEmailNote: "The notice to Linh was not sent — Linh can resend from Admin.",
+        mtPendingNext: "Next step: click \"Confirm booking\" below if you agree with the quote.",
+        mtConfirmNotReady: "Confirmation is not available yet — please try again later or let Linh know.",
+        mtConfirmForbidden: "You cannot confirm this booking.",
         refTitle: "Refer a friend", refEligible: "You can refer a friend.",
         refNotEligible: "Referrals are for past guests or invited members.", refName: "Friend's name",
         refEmail: "Friend's email", refSubmit: "Refer", refPending: "You already have a pending referral.",
@@ -4913,6 +4925,9 @@
           try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "wireMyTrips", present: !!session }); } catch (e) {}
           var user = session ? session.user : null;
           if (!user) { body.innerHTML = '<p class="dim">' + esc(d().myTripsLogin) + '</p>'; return; }
+          // order-20261221-205127: note to show after the NEXT trips render — the confirm email may
+          // settle before or after loadTrips re-renders the list; no retry loop, never rolls back.
+          var mtNotePending = "";
           var loadTrips = function () {
           Promise.all([
             sb.from("profiles").select("past_guest,can_refer").eq("id", user.id).maybeSingle(),
@@ -4925,6 +4940,9 @@
             var html = '<h2 class="font-display">' + esc(d().mtBookings) + '</h2>';
             if (!bookings.length) html += '<p class="dim">' + esc(d().myTripsEmpty) + '</p>';
             bookings.forEach(function (b) {
+              // order-20261221-205127: pending proposal -> guest confirms in My Trips (gold button);
+              // non-pending cards keep mtNextStep and get NO button.
+              var isPending = b.status === "pending";
               html += '<div class="card" style="margin:.5rem 0;padding:.75rem;"><div><strong>' +
                 esc(tourTitle(b.tour_slug)) + '</strong> · ' + esc(stBooking(b.status)) + '</div>' +
                 '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(b.date || "—") + ' · ' +
@@ -4932,8 +4950,11 @@
                 '<div class="tx-sm">' + esc(d().mtTotal) + ': ' + esc(b.total != null ? fmtMoney(b.total) : "—") + '</div>' +
                 (b.deposit_amount != null ? '<div class="tx-sm">' + esc(d().mtDeposit) + ': ' + esc(fmtMoney(b.deposit_amount)) +
                   (b.balance_due_date ? ' · ' + esc(d().mtBalance) + ': ' + esc(fmtMoney(b.balance_amount != null ? b.balance_amount : (b.total != null ? Number(b.total) - Number(b.deposit_amount) : null))) + ' ' + esc(al("hẹn", "due")) + ' ' + esc(b.balance_due_date) : '') + '</div>' : '') +
-                '<div class="tx-xs dim" style="margin-top:.3rem;">' + esc(d().mtNextStep) + '</div></div>';
+                '<div class="tx-xs dim" style="margin-top:.3rem;">' + esc(isPending ? d().mtPendingNext : d().mtNextStep) + '</div>' +
+                (isPending ? '<button type="button" class="btn btn-gold" data-confirm-booking="' + esc(b.id) + '" style="margin-top:.4rem;">' + esc(d().mtConfirmBtn) + '</button>' : '') +
+                '</div>';
             });
+            html += '<p class="tx-xs" id="mt-msg"></p>'; // order-20261221-205127: message surface for confirm results
             html += '<h2 class="font-display">' + esc(d().mtQuotes) + '</h2>';
             if (!quotes.length) html += '<p class="dim">' + esc(d().myTripsEmpty) + '</p>';
             quotes.forEach(function (q) {
@@ -4953,6 +4974,44 @@
                 '<span class="tx-xs" id="refer-msg" style="margin-left:.5rem;"></span></div><div id="refer-list"></div>';
             }
             body.innerHTML = html;
+            // order-20261221-205127: surface a pending confirm note if the email settled before this render.
+            if (mtNotePending) { var noteEl0 = document.getElementById("mt-msg"); if (noteEl0) noteEl0.textContent = mtNotePending; mtNotePending = ""; }
+            // order-20261221-205127: guest confirms a pending booking. One click -> confirm_my_booking RPC
+            // ONCE -> best-effort admin notice -> reload. No retry loop; the booking is NEVER rolled back.
+            var btns = body.querySelectorAll("[data-confirm-booking]");
+            btns.forEach(function (btn) {
+              btn.addEventListener("click", function () {
+                if (btn.disabled || btn.dataset.busy) return;
+                btn.disabled = true; btn.dataset.busy = "1";
+                btn.textContent = d().mtConfirming;
+                var id = btn.getAttribute("data-confirm-booking");
+                function reenable() { btn.disabled = false; delete btn.dataset.busy; btn.textContent = d().mtConfirmBtn; }
+                function showMsg(text) { var el = document.getElementById("mt-msg"); if (el) el.textContent = text; else mtNotePending = text; }
+                var pr;
+                try { pr = sb.rpc("confirm_my_booking", { p_booking_id: id }); } catch (e) { pr = null; }
+                if (!pr || typeof pr.then !== "function") { reenable(); showMsg(d().mtConfirmNotReady); return; }
+                pr.then(function (res) {
+                  if (!res || res.error) { reenable(); showMsg(d().mtConfirmNotReady); return; } // RPC error / not installed
+                  var st = res.data ? res.data.status : "";
+                  if (st === "confirmed") {
+                    // The RPC already confirmed the row; notify the admin best-effort and reload
+                    // immediately. If the notice failed, surface the note — never roll back, no retry.
+                    invokeLinhEmail(sb, { event: "booking_confirmed", booking_id: id }).then(function (er) {
+                      // order-20261221-205127 review fix: record in mtNotePending ALWAYS — the reload
+                      // re-render may land before or after this callback; whichever wins, the note shows.
+                      var t = (er && (er.status === "sent" || er.status === "already_sent")) ? d().mtConfirmedMsg : d().mtConfirmedMsg + " " + d().mtConfirmEmailNote;
+                      mtNotePending = t;
+                      var el = document.getElementById("mt-msg"); if (el) el.textContent = t;
+                    });
+                    loadTrips();
+                    return;
+                  }
+                  if (st === "already_confirmed") { loadTrips(); return; } // button will be gone; no email call
+                  reenable();
+                  showMsg(st === "forbidden" ? d().mtConfirmForbidden : d().mtConfirmNotReady);
+                }, function () { reenable(); showMsg(d().mtConfirmNotReady); });
+              });
+            });
             wireReferrals(sb, user, eligible);
           }, function () { body.innerHTML = '<p class="dim">' + esc(d().saveOffline) + '</p>'; });
           };

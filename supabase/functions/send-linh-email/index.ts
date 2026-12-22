@@ -1,6 +1,6 @@
 // supabase/functions/send-linh-email/index.ts
 // Linh Photo and Tours — transactional email (proposal + admin new-quote notification).
-// Events: proposal_sent | new_quote_admin | resend_proposal | referral_sent | resend_referral.
+// Events: proposal_sent | new_quote_admin | resend_proposal | referral_sent | resend_referral | booking_confirmed.
 //
 // SECRETS — Le sets these in Supabase Dashboard -> Edge Function secrets. NEVER in code/repo/report/chat:
 //   RESEND_API_KEY            (Resend "Sending access" key)
@@ -62,8 +62,8 @@ function proposalEmail(d: {
 }): { subject: string; html: string; text: string } {
   const vi = d.lang !== "en";
   const L = vi
-    ? { subj: "Báo giá tour của bạn — Linh Photo & Tours", greet: "Xin chào", tour: "Tour", date: "Ngày", guests: "Số khách", total: "Tổng giá", dep: "Đặt cọc", bal: "Còn lại", due: "Hạn trả phần còn lại", note: "Ghi chú", trips: "Xem đơn của bạn", next: "Đây là báo giá để bạn xác nhận. Nếu đạt, vui lòng hoàn tất đặt cọc theo hướng dẫn Linh gửi riêng. Website này không nhận thanh toán online." }
-    : { subj: "Your tour quotation — Linh Photo & Tours", greet: "Hello", tour: "Tour", date: "Date", guests: "Guests", total: "Total", dep: "Deposit", bal: "Balance", due: "Balance due date", note: "Note", trips: "View your trips", next: "This is a quotation for you to confirm. If it works for you, please complete the deposit as Linh advises separately. This website does not take online payment." };
+    ? { subj: "Báo giá tour của bạn — Linh Photo & Tours", greet: "Xin chào", tour: "Tour", date: "Ngày", guests: "Số khách", total: "Tổng giá", dep: "Đặt cọc", bal: "Còn lại", due: "Hạn trả phần còn lại", note: "Ghi chú", trips: "Xem đơn của bạn", next: "Đây là báo giá để bạn xác nhận. Vui lòng xem lại báo giá, đăng nhập và mở My Trips, rồi bấm \"Xác nhận đặt tour\" nếu bạn đồng ý. Nếu đạt, vui lòng hoàn tất đặt cọc theo hướng dẫn Linh gửi riêng. Website này không nhận thanh toán online." } // order-20261221-205127: confirm instruction added
+    : { subj: "Your tour quotation — Linh Photo & Tours", greet: "Hello", tour: "Tour", date: "Date", guests: "Guests", total: "Total", dep: "Deposit", bal: "Balance", due: "Balance due date", note: "Note", trips: "View your trips", next: "This is a quotation for you to confirm. Please review the quote, log in, open My Trips and click \"Confirm booking\" if you agree. If it works for you, please complete the deposit as Linh advises separately. This website does not take online payment." }; // order-20261221-205127: confirm instruction added
   const rows = [
     [L.tour, d.tourName], [L.date, d.date || "—"], [L.guests, d.guests || "—"],
     [L.total, fmtCAD(d.total)], [L.dep, `${fmtCAD(d.depositAmount)}${d.depositPercent != null ? " (" + d.depositPercent + "%)" : ""}`],
@@ -119,6 +119,23 @@ function referralAdminEmail(d: { nomineeName: string; nomineeEmail: string; refe
   <table style="border-collapse:collapse;">${rows.map((r) => `<tr><td style="padding:4px 8px;color:#5b6560;">${esc(r[0])}</td><td style="padding:4px 8px;font-weight:600;">${esc(r[1] || "—")}</td></tr>`).join("")}</table>
   <p><a href="${SITE}/#/admin" style="display:inline-block;background:#121613;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;">Admin → Referrals</a></p></div>`;
   const text = ["Giới thiệu mới / New referral", ...rows.map((r) => `${r[0]}: ${r[1] || "—"}`), "Mở Admin → Referrals / Open Admin → Referrals"].join("\n");
+  return { subject, html, text };
+}
+
+// order-20261221-205127: admin notice that a guest confirmed a booking — VI first, EN second, one email.
+function bookingConfirmedAdminEmail(d: { guestName: string; guestEmail: string; tourName: string; date: string; guests: string; total: unknown; depositAmount: unknown; balanceAmount: unknown; balanceDueDate: string }): { subject: string; html: string; text: string } {
+  const subject = "Khách đã xác nhận đặt tour · Booking confirmed — Linh Photo & Tours";
+  const rows = [
+    ["Khách / Guest", d.guestName], ["Email", d.guestEmail], ["Tour", d.tourName],
+    ["Ngày / Date", d.date], ["Số khách / Guests", d.guests],
+    ["Tổng giá / Total", fmtCAD(d.total)], ["Đặt cọc / Deposit", fmtCAD(d.depositAmount)],
+    ["Còn lại / Balance", fmtCAD(d.balanceAmount)], ["Hạn trả phần còn lại / Balance due date", d.balanceDueDate],
+  ];
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#121613;">
+  <h2>Khách đã xác nhận đặt tour / Booking confirmed</h2>
+  <table style="border-collapse:collapse;">${rows.map((r) => `<tr><td style="padding:4px 8px;color:#5b6560;">${esc(r[0])}</td><td style="padding:4px 8px;font-weight:600;">${esc(r[1] || "—")}</td></tr>`).join("")}</table>
+  <p><a href="${SITE}/#/admin" style="display:inline-block;background:#121613;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;">Admin → Bookings</a></p></div>`;
+  const text = ["Khách đã xác nhận đặt tour / Booking confirmed", ...rows.map((r) => `${r[0]}: ${r[1] || "—"}`), "Mở Admin → Bookings / Open Admin → Bookings"].join("\n");
   return { subject, html, text };
 }
 
@@ -270,6 +287,46 @@ Deno.serve(async (req: Request) => {
       adminLogErr = await writeLog(admin, { event_type: "referral_admin", referral_id: referralId, recipient: recipients.join(", "), recipient_count: recipients.length, subject: amail.subject, status: ares.ok ? "sent" : "failed", sent_at: ares.ok ? new Date().toISOString() : null, provider_message_id: ares.messageId || null, error: ares.ok ? null : String(ares.error || "") });
     }
     return json({ status: res.ok ? "sent" : "failed", error: res.error || null, admin_notified: adminNotified, log_error: logErr, admin_log_error: adminLogErr }, origin, 200);
+  }
+
+  // ---- booking_confirmed: order-20261221-205127. The guest confirmed in My Trips via the
+  // confirm_my_booking RPC (that RPC already set status='confirmed' — the booking row is NOT
+  // modified here). This event ONLY sends the admin notice: recipients come from secrets only,
+  // the guest is NEVER emailed, and at most ONE notice per booking, ever.
+  if (event === "booking_confirmed") {
+    const bookingId = body.booking_id ? String(body.booking_id) : null;
+    if (!bookingId) return json({ error: "missing_booking_id" }, origin, 400);
+    const { data: booking } = await admin.from("bookings").select("*").eq("id", bookingId).maybeSingle();
+    if (!booking) return json({ error: "booking_not_found" }, origin, 404);
+    const callerEmail = String(ud.user.email ?? "").trim().toLowerCase();
+    const bookingEmail = booking.guest_email ? String(booking.guest_email).trim().toLowerCase() : "";
+    const allowed = (!!prof && prof.role === "admin")
+      || (!!booking.guest_id && booking.guest_id === userId)
+      || (!!bookingEmail && !!callerEmail && bookingEmail === callerEmail);
+    if (!allowed) return json({ error: "forbidden_not_owner" }, origin, 403);
+    // Idempotency: one admin notice per booking, ever (requires backend/fix-guest-confirm-booking.sql).
+    if (await alreadySent(admin, "booking_confirmed_admin", bookingId)) return json({ status: "already_sent" }, origin, 200);
+    const recipients = adminRecipients();
+    if (!recipients.length) {
+      await writeLog(admin, { event_type: "booking_confirmed_admin", booking_id: bookingId, recipient: null, status: "failed", error: "notification_email_not_configured" });
+      return json({ status: "not_configured", reason: "notification_email_missing" }, origin, 200);
+    }
+    let tourName = booking.tour_slug || "—";
+    if (booking.tour_slug) {
+      const { data: t } = await admin.from("tours").select("name_vi,name_en").eq("slug", booking.tour_slug).maybeSingle();
+      if (t && (t.name_vi || t.name_en)) tourName = t.name_vi || t.name_en;
+    }
+    const balance = booking.total != null ? Number(booking.total) - Number(booking.deposit_amount || 0) : null;
+    const mail = bookingConfirmedAdminEmail({
+      guestName: booking.guest_name || "—", guestEmail: booking.guest_email || "—", tourName,
+      date: booking.date || "—", guests: booking.guests != null ? String(booking.guests) : "—",
+      total: booking.total, depositAmount: booking.deposit_amount, balanceAmount: balance,
+      balanceDueDate: booking.balance_due_date || "—",
+    });
+    // Send ONLY to the configured admin recipients — never to the guest.
+    const res = await sendResend({ from: EMAIL_FROM, to: recipients, reply_to: REPLY_TO_EMAIL || undefined, subject: mail.subject, html: mail.html, text: mail.text });
+    const logErr = await writeLog(admin, { event_type: "booking_confirmed_admin", booking_id: bookingId, recipient: recipients.join(", "), recipient_count: recipients.length, subject: mail.subject, status: res.ok ? "sent" : "failed", sent_at: res.ok ? new Date().toISOString() : null, provider_message_id: res.messageId || null, error: res.ok ? null : String(res.error || "") }); // order-20261221-205127
+    return json({ status: res.ok ? "sent" : "failed", error: res.error || null, admin_notified: res.ok ? recipients.length : 0, log_error: logErr }, origin, 200);
   }
 
   if (event !== "proposal_sent" && event !== "resend_proposal") return json({ error: "unknown_event" }, origin, 400);
