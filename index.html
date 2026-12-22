@@ -3019,9 +3019,14 @@
       // rerender never re-fires a refresh during an active cooldown. Timestamps only — no token.
       _adminRefreshCooldownUntil = adminCooldownUntil();
       // order-20261220-225332: build marker for sanitized diagnostics + stale-build guard.
-      var APP_BUILD = "20261221-172312";
+      var APP_BUILD = "20261221-191058";
       var _headerAuthCleared = false;  // suppress logged-in header on dead session / 429
       var _gateSessionExpired = false; // gate shows session-expired notice
+      // order-20261221-191058: clock-skew terminal state. A just-verified OTP session that
+      // claims <120s remaining is implausible (fresh tokens live ~1h) -> the device clock is
+      // skewed. Latch a terminal "sync your date/time" state; never refresh-loop in it.
+      var _adminClockSkew = false;   // terminal latch: skew detected for this login epoch
+      var _gateClockSkew = false;    // gate shows the device-clock-skew notice
       // order-20261220-162039: diagnostics log ONCE per state change — token-present flip or
       // refresh-category flip — never on every ensureAdminSession() call. Booleans + sanitized
       // categories ONLY (never log token/cookie/JWT/magic-link values).
@@ -3167,6 +3172,45 @@
           });
         });
       }
+      // order-20261221-191058: clock-skew guard. Le's desktop trace (build 20261221-172312):
+      // the device clock ran ~59m50s ahead, so a FRESH-OTP session (issued with ~1h validity)
+      // showed expires_at - now ~= 9s -> every guard call took expired-token-refresh ->
+      // TOKEN_REFRESHED x20 in ~4s -> 429 -> cooldown -> repeated backend wiring with a dead
+      // session (REST 401s / 42501). A just-verified session must never show <120s remaining;
+      // that is device-clock skew, not a real expiry. Detect it, latch a terminal state, and
+      // never refresh-loop. Outside the fresh-OTP window behavior is UNCHANGED (real expiry ->
+      // the existing one-shot single-flight refresh path).
+      function adminClockSkewImplausible(session) {
+        if (_adminClockSkew) return true; // already latched for this login epoch (idempotent)
+        if (!session || !session.access_token || !session.expires_at) return false;
+        // Only a FRESH (just-verified) login exposes skew via near-zero remaining time.
+        if (!(_adminFreshOtpUntil > Date.now())) return false;
+        var expMs = Number(session.expires_at) || 0;
+        if (expMs > 0 && expMs < 1e12) expMs *= 1000; // supabase epoch seconds -> ms
+        var tte = expMs - Date.now();
+        if (tte < 120000) { // <120s remaining on a fresh token is implausible -> clock skew
+          _adminClockSkew = true;
+          try { window.__linhTrace && window.__linhTrace.t("clock-skew-detected", { timeToExpirySec: Math.round(tte / 1000) }); } catch (e) {}
+          adminDiag(false, false, "clock-skew-terminal"); // ONE sanitized diag line
+          return true;
+        }
+        return false;
+      }
+      // Terminal, idempotent clock-skew state: clear the stale logged-in header, gate the admin
+      // backend, show a VI/EN "device date/time looks wrong — sync it, then log in again" notice.
+      // Never refreshes, never fires Admin REST queries, never re-wires once shown. Reset on the
+      // next fresh login (verify / SIGNED_IN) or logout so a synced clock gets a clean run.
+      function adminClockSkewTerminal() {
+        try { window.__linhTrace && window.__linhTrace.t("adminClockSkewTerminal", {}); } catch (e) {}
+        if (_gateClockSkew && _headerAuthCleared) return; // idempotent: already rendered
+        _headerAuthCleared = true;
+        _gateClockSkew = true;
+        AUTH.user = null; AUTH.role = null;
+        adminEpochReset(); // 130528: invalidate the rendered epoch (dedupe logic untouched)
+        try { clearStoredAuthSession(); } catch (e) {} // drop the dead local session for a clean re-login
+        renderAuth(); // header -> Log in (never a stale logged-in header)
+        render();     // route re-render -> admin gate with the clock-skew notice
+      }
       function ensureAdminSession() {
         try { window.__linhTrace && window.__linhTrace.t("ensureAdminSession-enter", {}); } catch (e) {}
         var sb = sbClient();
@@ -3196,6 +3240,13 @@
           // autoRefreshToken is OFF (200444, sbClient), so this fires only on real expiry —
           // never a pre-refresh on every guard call (no 162039 storm).
           if (s && s.access_token) {
+            // order-20261221-191058: clock-skew guard BEFORE any refresh decision. A fresh
+            // session claiming <120s remaining is device-clock skew, not real expiry: latch the
+            // terminal state and resolve null so NO refresh fires and no Admin query proceeds.
+            if (adminClockSkewImplausible(s)) {
+              adminClockSkewTerminal();
+              return Promise.resolve(null);
+            }
             var expMs = Number(s.expires_at) || 0;
             // supabase-js sessions carry epoch SECONDS; ms-scale stamps (> 1e12) pass through.
             if (expMs > 0 && expMs < 1e12) expMs *= 1000;
@@ -3291,6 +3342,7 @@
         if (sb) sb.auth.signOut();
         AUTH.user = null; AUTH.role = null; AUTH.checked = true;
         adminEpochReset(); // 130528: logout invalidates the rendered epoch
+        _adminClockSkew = false; _gateClockSkew = false; // order-20261221-191058: logout clears the skew terminal
         GATE_SHOW_ERR = true; // gate-expired-msg
         if (typeof render === "function") render();
       }
@@ -3328,6 +3380,9 @@
         ensureAdminSession().then(function (session) {
           try { window.__linhTrace && window.__linhTrace.t("wireAdminBackend-exit", { session_present: !!session }); } catch (e) {}
           if (!session) {
+            // order-20261221-191058: the clock-skew terminal takes precedence — render the clock
+            // notice (idempotent); do NOT kick out to the dead-end gate, do NOT refresh, do NOT wire.
+            if (_adminClockSkew) { adminClockSkewTerminal(); return; }
             // order-20261221-hotfix: fresh-OTP grace — a just-verified login must NOT be kicked out
             // by a transient refresh 429 / storage read miss. ensureAdminSession already re-read
             // during the grace window (path 4); if it still returned null, do NOT clearAuthDeadEnd
@@ -4404,6 +4459,8 @@
       }
       function isAdminRoute() { return (location.hash || "").indexOf("#/admin") === 0; }
       function refreshAuthState() {
+        // order-20261221-191058: terminal clock-skew state — no session, no profiles query.
+        if (_adminClockSkew) { AUTH.user = null; AUTH.role = null; return Promise.resolve(); }
         var sb = sbClient();
         if (!sb) { AUTH.user = null; AUTH.role = null; return Promise.resolve(); }
         return sb.auth.getSession().then(function (r) {
@@ -4464,7 +4521,11 @@
           var expiredNote = _gateSessionExpired
             ? '<p class="dim" style="margin:0 0 .5rem;">' + esc(al("Phiên đã hết hạn — vui lòng đăng nhập lại bằng mã.", "Session expired — please log in again with the code.")) + "</p>"
             : "";
-          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' + errHtml + expiredNote +
+          // order-20261221-191058: device-clock-skew notice (terminal state) — VI first / EN second.
+          var clockSkewNote = _gateClockSkew
+            ? '<p class="dim" style="margin:0 0 .5rem;">' + esc(al("Ngày giờ trên thiết bị có vẻ không đúng — hãy bật tự động cập nhật ngày/giờ, đồng bộ lại, rồi đăng nhập bằng mã.", "Your device date and time look incorrect — turn on automatic date and time, sync them, then log in again with the code.")) + "</p>"
+            : "";
+          return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' + errHtml + expiredNote + clockSkewNote +
             '<p class="dim">' + esc(al("Vui lòng đăng nhập bằng tài khoản quản trị để truy cập trang này.", "Please log in with an admin account to access this page.")) + "</p>" +
             '<div class="upload-row" style="margin-top:.8rem;">' +
             '<input class="inp tx-sm" id="gate-email" type="email" style="width:220px;" placeholder="' + esc(d().emailPlaceholder) + '">' +
@@ -4650,6 +4711,9 @@
             // order-20261220-225332: OTP verify success resets dead-end header/gate state before
             // the SIGNED_IN landing; cooldown clears ONLY on SIGNED_IN (existing — not duplicated).
             _headerAuthCleared = false; _gateSessionExpired = false;
+            // order-20261221-191058: a fresh login attempt clears any prior clock-skew terminal
+            // state; the grace + re-detection below decide on the NEW session.
+            _adminClockSkew = false; _gateClockSkew = false;
             // order-20261220-213315: fresh-OTP grace window — the session guard must NOT fire a refresh
             // against a just-verified login (null getSession here is a read race; refreshing can only
             // 429/400/401 and set the cooldown wait message while the header shows logged in).
@@ -4758,6 +4822,9 @@
               _adminLastRefreshFail = "";
               // order-20261220-225332: fresh SIGNED_IN resets dead-end header/gate state.
               _headerAuthCleared = false; _gateSessionExpired = false;
+              // order-20261221-191058: a fresh login clears any prior clock-skew terminal state,
+              // so a synced clock gets a clean run (skew is re-detected only if it is really wrong).
+              _adminClockSkew = false; _gateClockSkew = false;
             }
             // order-20261220-200444: an admin email login lands on the Admin page. SIGNED_IN
             // only — never TOKEN_REFRESHED or INITIAL_SESSION replay storms. applyAuthReturn()
