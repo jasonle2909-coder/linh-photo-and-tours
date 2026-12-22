@@ -172,7 +172,13 @@
         .auth-zone { display: flex; align-items: center; gap: .35rem; }
       }
       /* // order-20261220-211255: OTP form controls wrap; header login renders in a panel below the row. */
-      .otp-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+      .otp-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; justify-content: center; }
+      /* order-20261221-181629 Part B: compact centered code-entry panel (header login + Admin gate). */
+      .otp-panel { max-width: 340px; margin: .9rem auto; text-align: center; }
+      .otp-label { display: block; margin-bottom: .55rem; font-size: .9rem; color: #5b6560; }
+      .otp-panel .otp-code { width: 220px; text-align: center; letter-spacing: .35em; }
+      .otp-resend { opacity: .85; }
+      @media (max-width: 480px) { .otp-panel { max-width: 100%; padding: 0 .8rem; } .otp-panel .otp-code { width: 100%; max-width: 240px; } }
       .login-panel { border-top: 1px solid var(--border); padding: .6rem 1rem; }
       @media (min-width: 1024px) {
         nav.main { display: flex; }
@@ -3622,6 +3628,7 @@
             return '<div style="border-bottom:1px solid var(--border);padding:.6rem 0;"><div><strong>' + esc(r.nominee_name || "") + "</strong> · " + esc(r.nominee_email || "") + "</div>" +
               "<div>" + abBadge(r.status) + "</div>" +
               '<div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap;">' +
+                ((r.status === "submitted" || r.status === "contacted") ? '<button type="button" class="btn btn-outline btn-small" data-abact="refsend" data-id="' + esc(r.id) + '">' + esc(al("Gửi lại email giới thiệu", "Resend referral email")) + "</button>" : "") +
                 '<button type="button" class="btn btn-outline btn-small" data-abact="ract" data-id="' + esc(r.id) + '" data-status="contacted">' + esc(al("Duyệt / Liên hệ", "Approve / contact")) + "</button>" +
                 '<button type="button" class="btn btn-outline btn-small" data-abact="ract" data-id="' + esc(r.id) + '" data-status="declined">' + esc(al("Từ chối", "Decline")) + "</button>" +
               "</div></div>";
@@ -3704,6 +3711,18 @@
               msg(res.error ? (res.error.message || al("Lỗi", "Error")) : al("Đã cập nhật.", "Updated."));
               if (!res.error) abLoad(sb, key);
             });
+            });
+          });
+        });
+        // order-20261221-181629: explicit admin resend of the referral email (session-guarded, click-only).
+        body.querySelectorAll('[data-abact="refsend"]').forEach(function (b) {
+          b.addEventListener("click", function () {
+            adminSessionOrInvalid(function () { msg(al("Phiên không hợp lệ — vui lòng đăng nhập lại.", "Session invalid — please log in again.")); }).then(function (session) { if (!session) return;
+              msg(al("Đang gửi lại…", "Resending…"));
+              invokeLinhEmail(sb, { event: "resend_referral", referral_id: b.getAttribute("data-id") }).then(function (r) {
+                msg((r && r.status === "sent") ? al("Đã gửi lại email giới thiệu.", "Referral email resent.") : al("Chưa gửi được — thử lại sau.", "Not sent — try again later."));
+                abLoad(sb, key);
+              });
             });
           });
         });
@@ -4279,11 +4298,11 @@
       Object.assign(DICTS.vi, {
         login: "Đăng nhập", logout: "Đăng xuất", emailPlaceholder: "Email của bạn",
         sendLink: "Gửi liên kết", checkEmail: "Kiểm tra email của bạn để đăng nhập.",
-        // order-20261220-203955: email OTP login keys (VI) — same tab; magic link is backup.
+        // order-20261220-203955: email OTP login keys (VI) — same tab; code path only (magic link removed).
         // order-20261220-211255: code labels say "login code" — no digit count.
         sendCode: "Gửi mã", codePlaceholder: "Mã đăng nhập", verify: "Xác nhận", resendCode: "Gửi lại mã",
         codeSent: "Đã gửi mã — kiểm tra email của bạn.", wrongCode: "Mã sai hoặc đã hết hạn. Kiểm tra email và thử lại.",
-        codeRequired: "Nhập mã đăng nhập.", magicLinkBackup: "Dùng liên kết ma thuật thay thế",
+        codeRequired: "Nhập mã đăng nhập.", otpLabel: "Nhập mã đăng nhập",
         savedSuccess: "Đã lưu yêu cầu của bạn. Linh sẽ liên lạc sớm.",
         saveOffline: "Không lưu được tự động — hãy gửi yêu cầu bên dưới.",
         emailRequired: "Nhập email của bạn.",
@@ -4295,16 +4314,16 @@
         refTitle: "Giới thiệu bạn bè", refEligible: "Bạn có thể giới thiệu một người bạn.",
         refNotEligible: "Giới thiệu dành cho khách đã đi hoặc được mời.", refName: "Tên người được giới thiệu",
         refEmail: "Email người được giới thiệu", refSubmit: "Giới thiệu", refPending: "Bạn đã có một giới thiệu đang chờ.",
-        refSubmitted: "Đã gửi giới thiệu.", refStSubmitted: "Đang chờ", refStContacted: "Đã liên hệ", refStBooked: "Đã đặt", refStDeclined: "Từ chối"
+        refSubmitted: "Đã gửi giới thiệu.", refSubmittedSent: "Đã gửi giới thiệu và email xác nhận đã gửi.", refEmailFailed: "Đã lưu giới thiệu nhưng email chưa gửi được — Admin có thể gửi lại.", refStSubmitted: "Đang chờ", refStContacted: "Đã liên hệ", refStBooked: "Đã đặt", refStDeclined: "Từ chối"
       });
       Object.assign(DICTS.en, {
         login: "Log in", logout: "Log out", emailPlaceholder: "Your email",
         sendLink: "Send link", checkEmail: "Check your email to sign in.",
-        // order-20261220-203955: email OTP login keys (EN) — same tab; magic link is backup.
+        // order-20261220-203955: email OTP login keys (EN) — same tab; code path only (magic link removed).
         // order-20261220-211255: code labels say "login code" — no digit count.
         sendCode: "Send code", codePlaceholder: "Login code", verify: "Verify", resendCode: "Resend code",
         codeSent: "Code sent — check your email.", wrongCode: "Wrong or expired code. Check your email and try again.",
-        codeRequired: "Enter your login code.", magicLinkBackup: "Use magic link instead",
+        codeRequired: "Enter your login code.", otpLabel: "Enter login code",
         savedSuccess: "Your request is saved. Linh will contact you soon.",
         saveOffline: "Couldn't auto-save — please send your request below.",
         emailRequired: "Enter your email.",
@@ -4316,7 +4335,7 @@
         refTitle: "Refer a friend", refEligible: "You can refer a friend.",
         refNotEligible: "Referrals are for past guests or invited members.", refName: "Friend's name",
         refEmail: "Friend's email", refSubmit: "Refer", refPending: "You already have a pending referral.",
-        refSubmitted: "Referral submitted.", refStSubmitted: "Pending", refStContacted: "Contacted", refStBooked: "Booked", refStDeclined: "Declined"
+        refSubmitted: "Referral submitted.", refSubmittedSent: "Referral submitted and confirmation email sent.", refEmailFailed: "Referral saved but email not sent — Admin can resend.", refStSubmitted: "Pending", refStContacted: "Contacted", refStBooked: "Booked", refStDeclined: "Declined"
       });
 
       function sbClient() {
@@ -4546,7 +4565,7 @@
         }
         // order-20261220-203955: admin gate is OTP-first — send the code. Verify success
         // needs NO manual redirect: the SIGNED_IN landing logic (order-200444, ~line 4166) puts
-        // the admin on #/admin automatically. Magic link stays as BACKUP (?next=admin).
+        // the admin on #/admin automatically. (Magic-link backup removed — order-20261221-181629.)
         send.addEventListener("click", function () {
           var emailEl = document.getElementById("gate-email");
           var msg = document.getElementById("gate-msg");
@@ -4560,16 +4579,10 @@
             if (!zone) return;
             __otpState.email = email;
             __otpState.sentAt = Date.now();
-            var magicLinkHandler = function () { // BACKUP: existing ?next=admin magic-link redirect
-              sendMagicLink(sb, email, window.location.origin + window.location.pathname + "?next=admin").then(function (r2) {
-                var m = document.getElementById("gate-msg");
-                if (r2.error) { if (m) m.textContent = r2.error.message; return; }
-                zone.innerHTML = '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1><p class="dim">' + esc(d().checkEmail) + "</p>";
-              }, function (e) { var m = document.getElementById("gate-msg"); if (m) m.textContent = String(e); });
-            };
+            // order-20261221-181629 Part B: magic-link backup removed — code path only.
             // order-20261220-203955: keep the Admin title; render the OTP code form below it.
             zone.innerHTML = '<h1 class="page-title" style="margin-top:1.6rem;">Admin</h1><div id="gate-otp"></div>';
-            renderOtpForm(document.getElementById("gate-otp"), email, "gate", magicLinkHandler);
+            renderOtpForm(document.getElementById("gate-otp"), email, "gate");
           }, function (e) { if (msg) msg.textContent = String(e); });
         });
       }
@@ -4638,7 +4651,7 @@
         });
       }
 
-      // order-20261220-203955: email OTP login (same tab). Magic link kept as backup.
+      // order-20261220-203955: email OTP login (same tab). Magic link removed (order-20261221-181629).
       var __otpState = { email: "", sentAt: 0, timer: 0 };
       function otpResendCooldownMs() { try { return window.__loginResendCooldownMs || 60000; } catch (e) { return 60000; } }
       function sendOtpCode(sb, email) {           // CODE path: no emailRedirectTo -> Le's {{ .Token }} template
@@ -4647,9 +4660,7 @@
         try { if (__otpSendP && __otpSendP.then) __otpSendP.then(function (r) { window.__linhTrace && window.__linhTrace.t("otp-send-result", { ok: !(r && r.error) }); }, function () { window.__linhTrace && window.__linhTrace.t("otp-send-result", { ok: false, rejected: true }); }); } catch (e) {}
         return __otpSendP;
       }
-      function sendMagicLink(sb, email, redirect) { // BACKUP path: unchanged magic-link behavior
-        return sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: redirect } });
-      }
+      // order-20261221-181629 Part B: sendMagicLink removed — code path only (magic-link UI gone).
       function verifyOtpCode(sb, email, code) {
         try { window.__linhTrace && window.__linhTrace.t("otp-verify-start", {}); } catch (e) {}
         var __otpVerifyP = sb.auth.verifyOtp({ email: email, token: code, type: "email" });
@@ -4658,23 +4669,27 @@
       }
       // order-20261220-203955: renders the OTP code form into zone. Markup is built ONLY from
       // i18n strings (d().*) + static ids/labels — the email/token NEVER reaches innerHTML.
-      function renderOtpForm(zone, email, prefix, onMagicLink) {
+      function renderOtpForm(zone, email, prefix) {
         if (__otpState.timer) { clearInterval(__otpState.timer); __otpState.timer = 0; } // clear previous timer first
         var msgId = prefix + "-msg";
-        // order-20261220-211255: maxlength 8 (Supabase sends an 8-digit code); controls wrapped in
-        // .otp-row so they wrap gracefully at narrow widths (admin gate + login panel both benefit).
+        // order-20261221-181629 Part B: compact centered code-entry panel under the header; label
+        // VI/EN, ~220px centered-digit input, Verify beside it, Resend secondary with countdown.
+        // Magic-link UI removed (order-20261221-181629) — code path only. maxlength 8 preserved.
         zone.innerHTML =
+          '<div class="otp-panel">' +
+          '<span class="otp-label">' + esc(d().otpLabel) + "</span>" +
           '<div class="otp-row">' +
-          '<input class="inp tx-xs" id="' + prefix + '-code" type="text" inputmode="numeric" maxlength="8" style="width:130px;margin-right:.4rem;" placeholder="' + esc(d().codePlaceholder) + '">' +
+          '<input class="inp tx-xs otp-code" id="' + prefix + '-code" type="text" inputmode="numeric" maxlength="8" placeholder="' + esc(d().codePlaceholder) + '">' +
           '<button type="button" class="btn btn-gold tx-sm" id="' + prefix + '-verify">' + esc(d().verify) + "</button>" +
-          '<button type="button" class="btn tx-sm" id="' + prefix + '-resend" style="margin-left:.4rem;" disabled>' + esc(d().resendCode) + "</button>" +
-          '<button type="button" class="btn tx-sm" id="' + prefix + '-magiclink" style="margin-left:.4rem;">' + esc(d().magicLinkBackup) + "</button>" +
-          '<span class="tx-xs" id="' + msgId + '" style="margin-left:.5rem;"></span>' +
-          '</div>';
+          "</div>" +
+          '<div class="otp-row" style="margin-top:.45rem;">' +
+          '<button type="button" class="btn tx-sm otp-resend" id="' + prefix + '-resend" disabled>' + esc(d().resendCode) + "</button>" +
+          '<span class="tx-xs" id="' + msgId + '"></span>' +
+          "</div>" +
+          "</div>";
         var codeEl = document.getElementById(prefix + "-code");
         var verifyBtn = document.getElementById(prefix + "-verify");
         var resendBtn = document.getElementById(prefix + "-resend");
-        var magicBtn = document.getElementById(prefix + "-magiclink");
         var msg = document.getElementById(msgId);
         var sb = sbClient();
         function setMsg(t) { if (msg) msg.textContent = t; }
@@ -4747,7 +4762,7 @@
             }
           }, function (e) { setMsg(String(e)); });
         });
-        if (magicBtn) magicBtn.addEventListener("click", function () { onMagicLink(); });
+        // order-20261221-181629 Part B: magic-link backup button removed (code path only).
       }
 
       // order-20261220-203955: showLogin is OTP-first — send the code in the SAME tab;
@@ -4774,14 +4789,8 @@
             if (res.error) { if (msg) msg.textContent = res.error.message; return; }
             __otpState.email = email;
             __otpState.sentAt = Date.now();
-            var magicLinkHandler = function () { // BACKUP path: unchanged magic-link behavior
-              sendMagicLink(sb, email, window.location.origin + window.location.pathname).then(function (r2) {
-                var m = document.getElementById("auth-msg");
-                if (r2.error) { if (m) m.textContent = r2.error.message; return; }
-                lp.innerHTML = '<span class="tx-xs">' + esc(d().checkEmail) + "</span>";
-              }, function (e) { var m = document.getElementById("auth-msg"); if (m) m.textContent = String(e); });
-            };
-            renderOtpForm(lp, email, "auth", magicLinkHandler);
+            // order-20261221-181629 Part B: magic-link backup removed — code path only.
+            renderOtpForm(lp, email, "auth");
           }, function (e) { if (msg) msg.textContent = String(e); });
         });
       }
@@ -4946,10 +4955,17 @@
           if (!name || !email) { if (msg) msg.textContent = d().refName; return; }
           sb.from("referrals").select("id").in("status", ["submitted", "contacted"]).then(function (pend) {
             if (pend.data && pend.data.length) { if (msg) msg.textContent = d().referPending; return; }
-            sb.from("referrals").insert([{ referrer_id: user.id, nominee_name: name, nominee_email: email }]).then(function (res) {
+            // order-20261221-181629: client-generated id (like the quote flow) so the Edge Function
+            // is invoked with the referral id ONLY — recipient/content are read server-side from the row.
+            var rid = newQuoteId();
+            sb.from("referrals").insert([{ id: rid, referrer_id: user.id, nominee_name: name, nominee_email: email }]).then(function (res) {
               if (res.error) { if (msg) msg.textContent = res.error.message; return; }
               if (msg) msg.textContent = d().refSubmitted;
               if (nameEl) nameEl.value = ""; if (emailEl) emailEl.value = "";
+              invokeLinhEmail(sb, { event: "referral_sent", referral_id: rid }).then(function (r) {
+                if (!msg) return;
+                msg.textContent = (r && (r.status === "sent" || r.status === "already_sent")) ? d().refSubmittedSent : d().refEmailFailed;
+              });
             });
           });
         });

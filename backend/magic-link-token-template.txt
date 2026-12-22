@@ -1,0 +1,20 @@
+Supabase -> Authentication -> Email Templates -> "Magic Link"
+Replace the ENTIRE template with the content below. It contains ONLY {{ .Token }}
+(no {{ .ConfirmationURL }}, no Sign-in link) so Supabase emails just the login code.
+Paste, save. No redeploy needed for templates. (order-20261221-181629 Part B — Le step)
+
+-------------------------------------------------- SUBJECT --------------------------------------------------
+Mã đăng nhập của bạn · Your login code — Linh Photo & Tours
+
+-------------------------------------------------- BODY --------------------------------------------------
+Linh Photo & Tours
+
+{{ .Token }}
+
+Nhập mã này trên trang đăng nhập để hoàn tất đăng nhập.
+Không chia sẻ mã này với bất kỳ ai. Mã có hiệu lực trong vài phút.
+
+Enter this code on the sign-in page to complete your login.
+Do not share this code with anyone. The code expires shortly.
+
+If you didn't request this code, you can ignore this email.
