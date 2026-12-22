@@ -53,6 +53,42 @@ function fmtCAD(n: unknown): string {
   return "$" + v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// --- TOUR NAME HELPERS (order-20261221-220205) — harness extracts between these markers ---
+// Emails must show the tour DISPLAY name, never the raw slug (evidence: "portraits-in-the-rockies").
+// Source of truth = public.tours (name_vi/name_en), queried server-side first; VI name preferred.
+// TOUR_NAME_MAP mirrors the site TOURS data in index.html — KEEP IN SYNC when tours are added or
+// renamed there. Only used when the tours table has no usable row for the slug.
+const TOUR_NAME_MAP: Record<string, string> = {
+  "moraine-lake-sunrise": "Moraine Lake at Sunrise",
+  "abraham-lake-ice-bubbles": "Abraham Lake Ice Bubbles",
+  "golden-larches": "Golden Larches of the High Valleys",
+  "portraits-in-the-rockies": "Portraits in the Rockies",
+  "vancouver-coast": "Vancouver Between Ocean and Mountains",
+  "toronto-autumn": "Toronto in Autumn Colour",
+  "old-montreal": "Old Montreal, Slowly",
+  "old-quebec-winter": "Old Quebec in Winter",
+};
+const SMALL_WORDS = new Set(["in", "the", "of", "and", "a", "an", "at", "by", "for", "to", "on"]);
+function prettifySlug(slug: string): string {
+  return String(slug).split(/[-_]+/).filter(Boolean).map((w, i) => {
+    const lw = w.toLowerCase();
+    if (i > 0 && SMALL_WORDS.has(lw)) return lw;
+    return lw.charAt(0).toUpperCase() + lw.slice(1);
+  }).join(" ");
+}
+async function tourDisplayName(admin: any, slug: unknown): Promise<string> {
+  const s = String(slug == null ? "" : slug).trim();
+  if (!s) return "—";
+  try {
+    const { data: t } = await admin.from("tours").select("name_vi,name_en").eq("slug", s).maybeSingle();
+    if (t && (t.name_vi || t.name_en)) return String(t.name_vi || t.name_en);
+  } catch { /* tours table may not exist — fall through to map/prettify */ }
+  const mapped = TOUR_NAME_MAP[s];
+  if (mapped) return mapped;
+  return prettifySlug(s);
+}
+// --- END TOUR NAME HELPERS ---
+
 // ---------- email templates (VI primary; EN supported via lang) ----------
 type Lang = "vi" | "en";
 function proposalEmail(d: {
@@ -224,10 +260,8 @@ Deno.serve(async (req: Request) => {
       await writeLog(admin, { event_type: "new_quote_admin", quote_request_id: qid, recipient: null, status: "failed", error: "notification_email_not_configured" });
       return json({ status: "not_configured", reason: "notification_email_missing" }, origin, 200);
     }
-    const tourName = (await (async () => {
-      const { data: t } = q.tour_slug ? await admin.from("tours").select("name_vi,name_en").eq("slug", q.tour_slug).maybeSingle() : { data: null };
-      return t ? (t.name_vi || t.name_en || q.tour_slug) : (q.tour_slug || "—");
-    })());
+    // order-20261221-220205: display name, never the raw slug (table -> synced map -> prettify).
+    const tourName = await tourDisplayName(admin, q.tour_slug);
     const mail = adminNotificationEmail({ name: q.name, email: q.email, tourName, preferredDate: q.preferred_date, guests: q.guests, lang: "vi" });
     const res = await sendResend({ from: EMAIL_FROM, to: recipients, reply_to: REPLY_TO_EMAIL || undefined, subject: mail.subject, html: mail.html, text: mail.text });
     const logErr = await writeLog(admin, { event_type: "new_quote_admin", quote_request_id: qid, recipient: recipients.join(", "), recipient_count: recipients.length, subject: mail.subject, status: res.ok ? "sent" : "failed", sent_at: res.ok ? new Date().toISOString() : null, provider_message_id: res.messageId || null, error: res.ok ? null : String(res.error || "") }); // order-20261220-194833: set sent_at when status='sent'; order-20261221-181827: recipient list + count
@@ -311,11 +345,8 @@ Deno.serve(async (req: Request) => {
       await writeLog(admin, { event_type: "booking_confirmed_admin", booking_id: bookingId, recipient: null, status: "failed", error: "notification_email_not_configured" });
       return json({ status: "not_configured", reason: "notification_email_missing" }, origin, 200);
     }
-    let tourName = booking.tour_slug || "—";
-    if (booking.tour_slug) {
-      const { data: t } = await admin.from("tours").select("name_vi,name_en").eq("slug", booking.tour_slug).maybeSingle();
-      if (t && (t.name_vi || t.name_en)) tourName = t.name_vi || t.name_en;
-    }
+    // order-20261221-220205: display name, never the raw slug (table -> synced map -> prettify).
+    const tourName = await tourDisplayName(admin, booking.tour_slug);
     const balance = booking.total != null ? Number(booking.total) - Number(booking.deposit_amount || 0) : null;
     const mail = bookingConfirmedAdminEmail({
       guestName: booking.guest_name || "—", guestEmail: booking.guest_email || "—", tourName,
@@ -350,11 +381,8 @@ Deno.serve(async (req: Request) => {
   if (event === "proposal_sent" && await alreadySent(admin, "proposal_sent", targetBooking)) {
     return json({ status: "already_sent" }, origin, 200);
   }
-  let tourName = "—";
-  if (booking.tour_slug) {
-    const { data: t } = await admin.from("tours").select("name_vi,name_en").eq("slug", booking.tour_slug).maybeSingle();
-    tourName = (t && (t.name_vi || t.name_en)) || booking.tour_slug;
-  }
+  // order-20261221-220205: display name, never the raw slug (table -> synced map -> prettify).
+  const tourName = await tourDisplayName(admin, booking.tour_slug);
   const balance = booking.total != null ? Number(booking.total) - Number(booking.deposit_amount || 0) : null;
   const mail = proposalEmail({
     guestName: booking.guest_name || quote?.name || "there", tourName, date: booking.date || "", guests: String(booking.guests ?? ""),
