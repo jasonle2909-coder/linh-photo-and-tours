@@ -2,7 +2,10 @@
 // Serves the repo locally, injects a fake supabase client, and proves:
 //   S1 (desktop 1366): gate OTP flow — 8-digit code field, verify -> Dashboard immediate,
 //      0 refreshes, no cooldown wait, 0 signOuts, session persisted with valid shape,
-//      0 console errors, all network hosts local-only, 0 failed requests.
+//      0 console errors, all network hosts local-only, 0 failed requests. EXCLUSION (order-20261221-193743):
+//      net::ERR_ABORTED on fonts.googleapis.com/fonts.gstatic.com font files is a benign browser
+//      cancellation (Chromium drops in-flight font loads when the consuming DOM is swapped);
+//      it is not an app error. Every other failed request and every 4xx/5xx response still fails the gate.
 //   S2 (mobile 390): expired session WITH refresh token -> single-flight refresh still
 //      fires and recovers to the Dashboard (no regression from the no-refresh-token fix).
 // Exit 0 = PASS, 1 = FAIL. Portable: repo resolved relative to this file.
@@ -27,7 +30,7 @@ async function runScenario(name,cfg){
   page.on("console",m=>{if(m.type()==="error")errs.push(m.text().slice(0,150));});
   page.on("pageerror",e=>errs.push("PAGEERROR:"+String((e&&e.message)||e).slice(0,150)));
   page.on("request",u=>{try{hosts.add(new URL(u).hostname);}catch(e){}});
-  page.on("requestfailed",u=>failed.push(u.url().slice(0,80)));
+  page.on("requestfailed",u=>{const err=(u.failure()||{}).errorText||"";if(err==="net::ERR_ABORTED"&&/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u.url()))return;failed.push(u.url().slice(0,80));});
   page.on("response",r=>{if(r.status()>=400)failed.push(r.url().slice(0,80)+" ["+r.status()+"]");});
   await page.addInitScript((cfg)=>{
     const SS_KEY="linh-admin-refresh-cooldown-until",LS_KEY="linh-admin-refresh-cooldown-until-xtab";
