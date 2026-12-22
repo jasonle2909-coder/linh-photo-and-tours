@@ -3025,7 +3025,7 @@
       // rerender never re-fires a refresh during an active cooldown. Timestamps only — no token.
       _adminRefreshCooldownUntil = adminCooldownUntil();
       // order-20261220-225332: build marker for sanitized diagnostics + stale-build guard.
-      var APP_BUILD = "20261221-200005";
+      var APP_BUILD = "20261221-201231";
       var _headerAuthCleared = false;  // suppress logged-in header on dead session / 429
       var _gateSessionExpired = false; // gate shows session-expired notice
       // order-20261221-191058: clock-skew terminal state. A just-verified OTP session that
@@ -3754,8 +3754,12 @@
           var baldate = document.getElementById("ab-baldate").value || null;
           var depamt = Math.round(total * depct) / 100;
           var booking = { tour_slug: row.tour_slug || null, date: row.preferred_date || null, guests: row.guests || null, total: total, deposit_percent: depct, deposit_amount: depamt, balance_due_date: baldate, status: "confirmed", quote_request_id: row.id };
+          // order-20261221-192043: keep guest_name/guest_email on the booking even when it is
+          // linked to created_by, so email-based claim/visibility works in both cases.
+          booking.guest_name = row.name || null;
+          booking.guest_email = row.email || null;
           if (row.created_by) { booking.guest_id = row.created_by; }
-          else { booking.guest_id = null; booking.guest_name = row.name || null; booking.guest_email = row.email || null; }
+          else { booking.guest_id = null; }
           // order-20261220-115301: session + admin-role guard — the insert below runs ONLY
           // when ensureAdminSession() returns a session with access_token AND
           // profiles.role === "admin". Abort paths show a re-login message only;
@@ -4308,7 +4312,7 @@
         emailRequired: "Nhập email của bạn.",
         myTrips: "Chuyến của bạn", myTripsLogin: "Đăng nhập để xem chuyến và yêu cầu của bạn.",
         myTripsEmpty: "Chưa có chuyến hoặc yêu cầu nào.", mtBookings: "Chuyến đã đặt", mtQuotes: "Yêu cầu báo giá",
-        mtDate: "Ngày", mtGuests: "Số khách", mtDeposit: "Đặt cọc", mtBalance: "Còn lại", mtLoading: "Đang tải…",
+        mtDate: "Ngày", mtGuests: "Số khách", mtDeposit: "Đặt cọc", mtBalance: "Còn lại", mtLoading: "Đang tải…", mtTotal: "Tổng tiền", mtNextStep: "Bước tiếp theo: xem lại yêu cầu báo giá của bạn và trả lời email báo giá — Linh sẽ hướng dẫn đặt cọc và thanh toán.",
         stNew: "Mới", stProposal: "Đã gửi báo giá", stClosed: "Đã đóng",
         bkPending: "Chờ xác nhận", bkConfirmed: "Đã xác nhận", bkPaid: "Đã thanh toán", bkCancelled: "Đã hủy", bkCompleted: "Hoàn tất",
         refTitle: "Giới thiệu bạn bè", refEligible: "Bạn có thể giới thiệu một người bạn.",
@@ -4329,7 +4333,7 @@
         emailRequired: "Enter your email.",
         myTrips: "My Trips", myTripsLogin: "Log in to view your trips and requests.",
         myTripsEmpty: "No trips or requests yet.", mtBookings: "Bookings", mtQuotes: "Quote requests",
-        mtDate: "Date", mtGuests: "Guests", mtDeposit: "Deposit", mtBalance: "Balance", mtLoading: "Loading…",
+        mtDate: "Date", mtGuests: "Guests", mtDeposit: "Deposit", mtBalance: "Balance", mtLoading: "Loading…", mtTotal: "Total", mtNextStep: "Next step: review your quote request and reply to the proposal email — Linh will guide you on deposit and balance payment.",
         stNew: "New", stProposal: "Proposal sent", stClosed: "Closed",
         bkPending: "Pending", bkConfirmed: "Confirmed", bkPaid: "Paid", bkCancelled: "Cancelled", bkCompleted: "Completed",
         refTitle: "Refer a friend", refEligible: "You can refer a friend.",
@@ -4416,6 +4420,8 @@
             var session = r && r.data && r.data.session;
             try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "saveQuoteRequest", present: !!session }); } catch (e) {}
             if (session && session.user) row.created_by = session.user.id;
+            // order-20261221-192043: normalize email (trim/lowercase) so claim matching is exact.
+            if (row.email) row.email = String(row.email).trim().toLowerCase();
             if (!row.id) row.id = newQuoteId();
             return sb.from("quote_requests").insert([row]).then(
               function (res) {
@@ -4894,6 +4900,7 @@
           try { window.__linhTrace && window.__linhTrace.t("getSession-result", { site: "wireMyTrips", present: !!session }); } catch (e) {}
           var user = session ? session.user : null;
           if (!user) { body.innerHTML = '<p class="dim">' + esc(d().myTripsLogin) + '</p>'; return; }
+          var loadTrips = function () {
           Promise.all([
             sb.from("profiles").select("past_guest,can_refer").eq("id", user.id).maybeSingle(),
             sb.from("quote_requests").select("*").order("created_at", { ascending: false }),
@@ -4909,15 +4916,17 @@
                 esc(tourTitle(b.tour_slug)) + '</strong> · ' + esc(stBooking(b.status)) + '</div>' +
                 '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(b.date || "—") + ' · ' +
                 esc(d().mtGuests) + ': ' + esc(b.guests != null ? String(b.guests) : "—") + '</div>' +
+                '<div class="tx-sm">' + esc(d().mtTotal) + ': ' + esc(b.total != null ? fmtMoney(b.total) : "—") + '</div>' +
                 (b.deposit_amount != null ? '<div class="tx-sm">' + esc(d().mtDeposit) + ': ' + esc(fmtMoney(b.deposit_amount)) +
-                  (b.balance_due_date ? ' · ' + esc(d().mtBalance) + ': ' + esc(fmtMoney(b.balance_amount != null ? b.balance_amount : (b.total != null ? Number(b.total) - Number(b.deposit_amount) : null))) + ' ' + esc(al("hẹn", "due")) + ' ' + esc(b.balance_due_date) : '') + '</div>' : '') + '</div>';
+                  (b.balance_due_date ? ' · ' + esc(d().mtBalance) + ': ' + esc(fmtMoney(b.balance_amount != null ? b.balance_amount : (b.total != null ? Number(b.total) - Number(b.deposit_amount) : null))) + ' ' + esc(al("hẹn", "due")) + ' ' + esc(b.balance_due_date) : '') + '</div>' : '') +
+                '<div class="tx-xs dim" style="margin-top:.3rem;">' + esc(d().mtNextStep) + '</div></div>';
             });
             html += '<h2 class="font-display">' + esc(d().mtQuotes) + '</h2>';
             if (!quotes.length) html += '<p class="dim">' + esc(d().myTripsEmpty) + '</p>';
             quotes.forEach(function (q) {
               html += '<div class="card" style="margin:.5rem 0;padding:.75rem;"><div><strong>' +
                 esc(tourTitle(q.tour_slug)) + '</strong> · ' + esc(stQuote(q.status)) + '</div>' +
-                '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(q.preferred_date || "—") + '</div></div>';
+                '<div class="tx-sm dim">' + esc(d().mtDate) + ': ' + esc(q.preferred_date || "—") + ' · ' + esc(d().mtGuests) + ': ' + esc(q.guests != null ? String(q.guests) : "—") + '</div></div>';
             });
             var eligible = !!(profile.past_guest || profile.can_refer);
             html += '<h2 class="font-display">' + esc(d().refTitle) + '</h2>';
@@ -4933,6 +4942,13 @@
             body.innerHTML = html;
             wireReferrals(sb, user, eligible);
           }, function () { body.innerHTML = '<p class="dim">' + esc(d().saveOffline) + '</p>'; });
+          };
+          // order-20261221-192043: claim anonymous rows ONCE before loading. If the RPC is not
+          // yet installed (or errors), fall back to the normal load — no retry loop.
+          var claimPr;
+          try { claimPr = sb.rpc("claim_my_trips"); } catch (e) { claimPr = null; }
+          if (claimPr && typeof claimPr.then === "function") claimPr.then(loadTrips, loadTrips);
+          else loadTrips();
         });
       }
       function wireReferrals(sb, user, eligible) {
