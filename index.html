@@ -179,6 +179,14 @@
       .otp-panel .otp-code { width: 220px; text-align: center; letter-spacing: .35em; }
       .otp-resend { opacity: .85; }
       @media (max-width: 480px) { .otp-panel { max-width: 100%; padding: 0 .8rem; } .otp-panel .otp-code { width: 100%; max-width: 240px; } }
+      /* order-20261221-203804: email login panel (header login + Admin gate email step)
+         centered under the header, same compact pattern as .otp-panel. Input ~280px desktop;
+         stacks cleanly on mobile (<=480px). Ids/handlers unchanged. */
+      .email-panel { max-width: 400px; margin: .9rem auto; text-align: center; }
+      .email-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4rem; }
+      .email-panel .inp { width: 280px; }
+      .email-panel .msg-slot { flex-basis: 100%; margin-top: .3rem; }
+      @media (max-width: 480px) { .email-panel { max-width: 100%; padding: 0 .8rem; } .email-panel .inp { width: 100%; max-width: 240px; } }
       .login-panel { border-top: 1px solid var(--border); padding: .6rem 1rem; }
       @media (min-width: 1024px) {
         nav.main { display: flex; }
@@ -3025,7 +3033,7 @@
       // rerender never re-fires a refresh during an active cooldown. Timestamps only — no token.
       _adminRefreshCooldownUntil = adminCooldownUntil();
       // order-20261220-225332: build marker for sanitized diagnostics + stale-build guard.
-      var APP_BUILD = "20261221-201231";
+      var APP_BUILD = "20261221-210652";
       var _headerAuthCleared = false;  // suppress logged-in header on dead session / 429
       var _gateSessionExpired = false; // gate shows session-expired notice
       // order-20261221-191058: clock-skew terminal state. A just-verified OTP session that
@@ -4552,11 +4560,12 @@
             : "";
           return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' + errHtml + expiredNote + clockSkewNote +
             '<p class="dim">' + esc(al("Vui lòng đăng nhập bằng tài khoản quản trị để truy cập trang này.", "Please log in with an admin account to access this page.")) + "</p>" +
-            '<div class="upload-row" style="margin-top:.8rem;">' +
-            '<input class="inp tx-sm" id="gate-email" type="email" style="width:220px;" placeholder="' + esc(d().emailPlaceholder) + '">' +
+            // order-20261221-203804: compact centered email panel (same pattern as header login).
+            '<div class="email-panel" style="margin-top:.8rem;"><div class="email-row">' +
+            '<input class="inp tx-sm" id="gate-email" type="email" placeholder="' + esc(d().emailPlaceholder) + '">' +
             // order-20261220-203955: gate send button now sends the code (label sendCode).
             '<button type="button" class="btn btn-gold" id="gate-send">' + esc(d().sendCode) + "</button>" +
-            '<span class="tx-xs" id="gate-msg" style="margin-left:.5rem;"></span></div></div>';
+            '<span class="tx-xs msg-slot" id="gate-msg"></span></div></div></div>';
         }
         if (AUTH.role === "admin") return viewAdmin();
         return '<div class="wrap" id="admin-gate"><h1 class="page-title" style="margin-top:1.6rem;">Admin</h1>' +
@@ -4779,10 +4788,14 @@
         var lp = document.getElementById("login-panel");
         if (!lp) return;
         lp.hidden = false;
+        // order-20261221-203804: compact centered email panel under the header (same pattern
+        // as the code panel). Input ~280px desktop; stacks cleanly on mobile. Ids/handlers unchanged.
         lp.innerHTML =
-          '<input class="inp tx-xs" id="auth-email" type="email" style="width:170px;margin-right:.4rem;" placeholder="' + esc(d().emailPlaceholder) + '">' +
+          '<div class="email-panel"><div class="email-row">' +
+          '<input class="inp tx-xs" id="auth-email" type="email" placeholder="' + esc(d().emailPlaceholder) + '">' +
           '<button type="button" class="btn btn-header tx-sm" id="auth-send">' + esc(d().sendCode) + "</button>" +
-          '<span class="tx-xs" id="auth-msg" style="margin-left:.5rem;"></span>';
+          '<span class="tx-xs msg-slot" id="auth-msg"></span>' +
+          "</div></div>";
         var send = document.getElementById("auth-send");
         if (send) send.addEventListener("click", function () {
           var emailEl = document.getElementById("auth-email");
